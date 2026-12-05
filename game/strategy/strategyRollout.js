@@ -30,6 +30,8 @@ import {
   tyreLife,
   chooseNextCompound,
   overtakeChance,
+  attackSkill,
+  defendSkill,
   dirtyAirPenalty,
   gaussian,
   clamp,
@@ -115,8 +117,8 @@ export function stepLap(snap, rng, decide) {
     if (edge > 0) {
       const p = overtakeChance({
         paceAdvantage: edge,
-        attackerRacecraft: r.car.profile.racecraft,
-        defenderRacecraft: a.car.profile.racecraft,
+        attackerRacecraft: attackSkill(r.car.profile),
+        defenderRacecraft: defendSkill(a.car.profile),
         difficulty,
         drs: lap > 2,
         tyreAgeDelta: a.car.tyreAge - r.car.tyreAge,

@@ -28,6 +28,7 @@ import { computeCircuitSuitability } from "../utils/circuitSuitability.js";
 import { getCarSpecs } from "../utils/simTeam.js";
 import { getDriverPuPerformance } from "../utils/engineeringSystem.js";
 import { getDriverFormMultiplier } from "../utils/raceBalance.js";
+import { driverBoost } from "./driverOfTheWeek.js";
 
 // ─── Balance constants ───────────────────────────────────────────────────────
 
@@ -127,11 +128,24 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
   const carOvr = Number.isFinite(specs.ovr) ? specs.ovr : CAR_REFERENCE_OVR;
   const chassis = Number.isFinite(specs.chassis) ? specs.chassis : carOvr;
 
-  const pace = driver?.pace ?? 85;
-  const racecraft = driver?.racecraft ?? 85;
-  const consistency = driver?.consistency ?? 85;
-  const tyreSkill = driver?.tyre ?? 85;
-  const wetSkill = driver?.wet ?? 85;
+  // Temporary Driver of the Week boost for this weekend (game/driverOfTheWeek.js).
+  // Added to every rated attribute, which lifts OVR by exactly that amount; the
+  // driver's stored attributes are never changed.
+  const formBoost = appState ? driverBoost(appState, driver?.name) : 0;
+  const pace = (driver?.pace ?? 85) + formBoost;
+  const racecraftBase = driver?.racecraft ?? 85;
+  const racecraft = racecraftBase + formBoost;
+  const consistency = (driver?.consistency ?? 85) + formBoost;
+  const tyreSkill = (driver?.tyre ?? 85) + formBoost;
+  const wetSkill = (driver?.wet ?? 85) + formBoost;
+  // Overtaking/defending refine racecraft in wheel-to-wheel fights (older saves: = racecraft)
+  const overtaking = (Number.isFinite(driver?.overtaking) ? driver.overtaking : racecraftBase) + formBoost;
+  const defending = (Number.isFinite(driver?.defending) ? driver.defending : racecraftBase) + formBoost;
+  // Confidence from the development system: a small form effect (±0.05s) and
+  // a nervy driver makes a few more mistakes.
+  const confidence = Number.isFinite(driver?.dev?.confidence) ? clamp(driver.dev.confidence, 0, 100) : 60;
+  const confidenceDelta = -(confidence - 60) * 0.0015;
+  const confidenceMistakeMult = clamp(1 + (60 - confidence) * 0.004, 0.85, 1.15);
 
   // Raw pace. In the rain the car matters less and the driver more.
   const carDelta = -(carOvr - CAR_REFERENCE_OVR) * CAR_SECONDS_PER_OVR * (isWet ? 0.75 : 1);
@@ -169,9 +183,15 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
   return {
     driverName: driver?.name,
     teamName: team?.name,
+    formBoost,
     carOvr,
     raceSkill,
     racecraft,
+    overtaking,
+    defending,
+    tyreSkill,
+    wetSkill,
+    confidence,
     consistency,
     baseTime: track?.baseTime ?? 95,
     trackWear: track?.tyreWear ?? 1.2,
@@ -182,13 +202,14 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
     weekendDelta,
     puDelta,
     wetDelta,
+    confidenceDelta,
     wearMult,
     narrative,
     // Lap-to-lap scatter and mistake rate come from consistency
     noiseSigma: (0.10 + (100 - consistency) * 0.012) * (isWet ? 1.8 : 1),
-    mistakeChance: (0.003 + (100 - consistency) * 0.0004) * (isWet ? 2.5 : 1),
+    mistakeChance: (0.003 + (100 - consistency) * 0.0004) * (isWet ? 2.5 : 1) * confidenceMistakeMult,
     /** Sum of the static pace terms, seconds relative to track base time. */
-    staticDelta: carDelta + driverDelta + circuitDelta + weekendDelta + puDelta + wetDelta,
+    staticDelta: carDelta + driverDelta + circuitDelta + weekendDelta + puDelta + wetDelta + confidenceDelta,
   };
 }
 
@@ -298,6 +319,31 @@ export function overtakeChance({ paceAdvantage, attackerRacecraft = 85, defender
   p += clamp(tyreAgeDelta, -20, 20) * 0.006; // fresher tyres help
   if (drs) p += 0.15 * (1 - difficulty * 0.5);
   return clamp(p, 0.02, 0.92);
+}
+
+/** Attacking skill in a wheel-to-wheel fight: racecraft blended with overtaking. */
+export function attackSkill(profile) {
+  const rc = profile?.racecraft ?? 85;
+  return rc * 0.5 + (profile?.overtaking ?? rc) * 0.5;
+}
+
+/** Defending skill in a wheel-to-wheel fight: racecraft blended with defensive driving. */
+export function defendSkill(profile) {
+  const rc = profile?.racecraft ?? 85;
+  return rc * 0.5 + (profile?.defending ?? rc) * 0.5;
+}
+
+/** Apply the season's AI-aggression setting to a pace profile. */
+export function withAiAggression(profile, rules) {
+  if (!rules?.aiAggression) return profile;
+  const d = rules.aiRacecraftDelta || 0;
+  return {
+    ...profile,
+    racecraft: profile.racecraft + d,
+    overtaking: (profile.overtaking ?? profile.racecraft) + d,
+    defending: (profile.defending ?? profile.racecraft) + d,
+    mistakeChance: profile.mistakeChance * (rules.aiMistakeMult || 1),
+  };
 }
 
 /** Time lost following another car closely (dirty air). */

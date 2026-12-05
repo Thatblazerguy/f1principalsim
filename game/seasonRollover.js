@@ -22,6 +22,7 @@
  *   An academy driver is never on a team roster at the same time (promotion
  *   removes them from the academy), so the two sets do not overlap.
  */
+import { hadInSeasonDevelopment, recordSeasonEndDevelopment } from "./driverDevelopment.js";
 import { constructorEntries, driverEntries } from "../utils/championshipModel.js";
 import { getDevelopmentConvergenceMult } from "../utils/raceBalance.js";
 import { processMarketSeasonEnd } from "./transferMarket.js";
@@ -37,7 +38,7 @@ const SPEC_FLOOR = 40;
 /** A sub-spec (aero/chassis/reliability) may sit at most this far above OVR after offseason growth. */
 const SPEC_ABOVE_OVR = 5;
 
-export const DRIVER_STAT_KEYS = ["pace", "quali", "racecraft", "consistency", "tyre", "wet"];
+export const DRIVER_STAT_KEYS = ["pace", "quali", "racecraft", "consistency", "tyre", "wet", "overtaking", "defending"];
 export const DRIVER_STAT_MIN = 40;
 export const DRIVER_STAT_MAX = 99;
 
@@ -171,17 +172,18 @@ export function performanceDelta(percentile) {
 }
 
 // Experience protects racecraft/consistency/tyre management from the age decline.
-const DECLINE_WEIGHT = { pace: 1, quali: 1, wet: 0.8, racecraft: 0.6, consistency: 0.5, tyre: 0.5 };
+const DECLINE_WEIGHT = { pace: 1, quali: 1, wet: 0.8, racecraft: 0.6, consistency: 0.5, tyre: 0.5, overtaking: 0.8, defending: 0.5 };
 
 /**
  * One season of progression for one driver. Mutates and returns the change.
  * @param {object} d driver
  * @param {{ percentile?: number|null, rng?: () => number, ageUp?: boolean }} opts
  */
-export function progressDriver(d, { percentile = null, rng = Math.random, ageUp = true } = {}) {
+export function progressDriver(d, { percentile = null, rng = Math.random, ageUp = true, perfScale = 1 } = {}) {
   const age = typeof d.age === "number" ? d.age : 27;
   const ageDelta = ageCurveDelta(age);
-  const perf = performanceDelta(percentile);
+  // perfScale < 1 when race-by-race development already rewarded this season's results
+  const perf = performanceDelta(percentile) * perfScale;
   const ceiling = Number.isFinite(d.potentialCeiling) ? Math.max(d.potentialCeiling + 3, 0) : DRIVER_STAT_MAX;
   let total = 0, count = 0;
   for (const k of DRIVER_STAT_KEYS) {
@@ -221,7 +223,8 @@ export function progressRosterDrivers(state, driverOrder, { rng = Math.random, s
       done.add(d);
       const idx = order.indexOf(d.name);
       const percentile = idx === -1 || !total ? null : (total - idx) / total;
-      progressDriver(d, { percentile, rng });
+      const perfScale = hadInSeasonDevelopment(d, state.season?.year || 1) ? 0.5 : 1;
+      progressDriver(d, { percentile, rng, perfScale });
     }
   }
 }
@@ -337,6 +340,7 @@ export function applySeasonRollover(state, { upcomingCalendar = null, rng = Math
     }
   }
   progressRosterDrivers(state, snap.drivers, { rng, skip });
+  recordSeasonEndDevelopment(state, year);
 
   processSeasonDevelopment(state, { finalOrder: snap.teams, upcomingCalendar });
 

@@ -16,6 +16,10 @@ import {
 } from '../../game/academyEngine.js';
 import { Avatar, Badge, EstBar, Traj, Morale, Confirm, Radar, money, nationalityText, ratingEstimates, EASE } from './parts.tsx';
 import { ProfileDrawer } from './ProfileDrawer.tsx';
+import { DriverCard } from '../cards/DriverCard.tsx';
+import { MiniDriverCard } from '../cards/MiniDriverCard.tsx';
+import { academyCardModel } from './academyCards.tsx';
+import { getDriverHeadshotUrl } from '../../data/drivers.js';
 import './academy.css';
 
 type Tab = 'overview' | 'prospects' | 'scouting' | 'development' | 'loans';
@@ -186,6 +190,22 @@ function Overview({ appState, ov, setOpen, stage, setStage, setAllocOpen, setTab
 
         <section className="ac-panel">
           <div className="ac-panel-head"><h2>Academy squad</h2><p>{stage ? `${PIPELINE_LABELS[stage]} · ${shown.length}` : `${squad.length} drivers`}</p></div>
+          {shown.length > 0 && (
+            <div className="ac-cardband">
+              {shown.map(({ d, loan }: any) => (
+                <div key={d.name} className="ac-cardslot">
+                  <DriverCard
+                    model={academyCardModel(appState, d, { ours: true })}
+                    headshot={getDriverHeadshotUrl(d)}
+                    onSelect={() => setOpen(d.name)}
+                    badge={loan ? { label: 'On loan', tone: 'mid' } : d.programme ? { label: 'Training', tone: 'pos' } : null}
+                    label={`${d.name}, overall ${ovr(d)}, potential ${potential(d)}, ${SERIES[d.series]?.label}${loan ? ', on loan' : ''}. Open profile`}
+                  />
+                  <span className="ac-cardcap">Potential {potential(d)}{loan ? ` · on loan to ${d.loanStatus?.team}` : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {shown.length ? (
             <div className="ac-squad">
               <div className="ac-sq-head"><span>Driver</span><span>Series</span><span>Age</span><span>Overall / potential</span><span>Trajectory</span><span>Morale</span><span>Contract</span></div>
@@ -344,19 +364,18 @@ function Prospects({ appState, market, setOpen, compare, pickCompare, star, setS
         <AnimatePresence initial={false}>
           {list.map((r: any) => (
             <motion.div key={r.d.name} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25, ease: EASE }}
-              className={`ac-card is-${r.status.id} ${compare.includes(r.d.name) ? 'is-picked' : ''}`} role="button" tabIndex={0}
+              className={`ac-card ac-card--tc is-${r.status.id} ${compare.includes(r.d.name) ? 'is-picked' : ''}`} role="button" tabIndex={0}
               onClick={() => setOpen(r.d.name)} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(r.d.name); }} aria-label={`${r.d.name}, ${r.status.label}`}>
-              <div className="ac-card-top">
-                <Avatar d={r.d} size={46} />
-                <div><strong>{r.d.name}</strong><em>{r.d.age} · {nationalityText(r.d)}</em><em>{SERIES[r.d.series]?.label}{r.d.aiTeam ? ` · ${r.d.aiTeam} junior` : r.d.juniorTeam ? ` · ${r.d.juniorTeam}` : ''}</em></div>
+              <DriverCard model={academyCardModel(appState, r.d)} headshot={getDriverHeadshotUrl(r.d)} maxTilt={7} />
+              <p className="ac-card-sub">{r.d.age} · {nationalityText(r.d)} · {SERIES[r.d.series]?.label}{r.d.aiTeam ? ` · ${r.d.aiTeam} junior` : r.d.juniorTeam ? ` · ${r.d.juniorTeam}` : ''}</p>
+              <div className="ac-card-top ac-card-top--float">
                 <div className="ac-card-acts" onClick={(e) => e.stopPropagation()}>
                   <button type="button" className={`ac-icon ${ac.shortlist.includes(r.d.name) ? 'is-on' : ''}`} onClick={() => star(r.d.name)} aria-label={ac.shortlist.includes(r.d.name) ? 'Remove from shortlist' : 'Add to shortlist'}><Star size={13} strokeWidth={1.5} fill={ac.shortlist.includes(r.d.name) ? 'currentColor' : 'none'} /></button>
                   <button type="button" className={`ac-icon ${compare.includes(r.d.name) ? 'is-on' : ''}`} onClick={() => pickCompare(r.d.name)} aria-label="Pick for comparison"><GitCompare size={13} strokeWidth={1.5} /></button>
                 </div>
               </div>
               <div className="ac-card-meta"><Badge id={r.status.id} label={r.status.label} /><Traj d={r.d} /></div>
-              <div className="ac-card-rat">
-                <div><span>Overall<b>{r.o.text}</b></span><EstBar est={r.o} /></div>
+              <div className="ac-card-rat ac-card-rat--one">
                 <div><span>Potential<b>{r.p.text}</b></span><EstBar est={r.p} tone="is-red" /></div>
               </div>
               <div className="ac-card-foot">
@@ -571,8 +590,9 @@ function DevRow({ appState, d, done, ask, setOpen }: any) {
   return (
     <div className="ac-devrow">
       <div className="ac-prog">
-        <button type="button" className="ac-who" style={{ border: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }} onClick={() => setOpen(d.name)}>
-          <Avatar d={d} size={40} /><div><strong>{d.name}</strong><em>{d.age} · {SERIES[d.series]?.label} · overall {ovr(d)} of {potential(d)}</em></div>
+        <button type="button" className="ac-who ac-who--mini" style={{ border: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }} onClick={() => setOpen(d.name)} aria-label={`Open ${d.name}'s profile`}>
+          <span className="ac-mini"><MiniDriverCard model={academyCardModel(appState, d, { ours: true })} headshot={getDriverHeadshotUrl(d)} tag={SERIES[d.series]?.short} /></span>
+          <em className="ac-mini-sub">{d.age} · {SERIES[d.series]?.label} · overall {ovr(d)} of {potential(d)}</em>
         </button>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Traj d={d} /><Morale v={d.morale} /></div>
         <span className="ac-muted">{Object.entries(d.programmeCount || {}).map(([k, n]: any) => `${PROGRAMMES[k]?.label} ×${n}`).join(' · ') || 'No programmes completed'}</span>
@@ -638,8 +658,9 @@ function Loans({ appState, done, ask, setOpen, loanFor, setLoanFor }: any) {
               const lp = loanProgress(appState, d); const ls = d.loanStatus;
               return (
                 <div key={d.name} className="ac-loan">
-                  <button type="button" className="ac-who" style={{ border: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }} onClick={() => setOpen(d.name)}>
-                    <Avatar d={d} size={44} /><div><strong>{d.name}</strong><em>{ls.team} · {ls.series} · until end of season {ls.endYear}</em></div>
+                  <button type="button" className="ac-who ac-who--mini" style={{ border: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }} onClick={() => setOpen(d.name)} aria-label={`Open ${d.name}'s profile`}>
+                    <span className="ac-mini"><MiniDriverCard model={academyCardModel(appState, d, { ours: true })} headshot={getDriverHeadshotUrl(d)} tag={SERIES[d.series]?.short} /></span>
+                    <em className="ac-mini-sub">{ls.team} · {ls.series} · until end of season {ls.endYear}</em>
                   </button>
                   <div className="ac-loan-stats">
                     <div><span>Starts</span><b>{lp.stats?.starts || 0}</b></div><div><span>Wins</span><b>{lp.stats?.wins || 0}</b></div><div><span>Podiums</span><b>{lp.stats?.podiums || 0}</b></div>

@@ -1,0 +1,540 @@
+{
+ "version": 1,
+ "trainedAt": "2026-12-04T20:09:40Z",
+ "source": {
+  "races": 46,
+  "laps": 51108,
+  "years": [
+   2023,
+   2024
+  ]
+ },
+ "overtakeIndexRange": [
+  0.0751,
+  0.2017
+ ],
+ "degradation": {
+  "Soft": {
+   "a": 0.080507,
+   "b": -0.00213,
+   "c": 0.001654,
+   "intercept": 0.003714,
+   "sigma": 0.8124,
+   "typical_stint": 19.0,
+   "metrics": {
+    "rows_train": 3820,
+    "rows_test": 274,
+    "mae": 0.6785,
+    "r2": 0.056
+   }
+  },
+  "Medium": {
+   "a": 0.073291,
+   "b": -0.001767,
+   "c": 0.000818,
+   "intercept": -0.119301,
+   "sigma": 0.8896,
+   "typical_stint": 24.0,
+   "metrics": {
+    "rows_train": 11124,
+    "rows_test": 3117,
+    "mae": 0.6736,
+    "r2": 0.031
+   }
+  },
+  "Hard": {
+   "a": 0.058191,
+   "b": -0.001121,
+   "c": 0.001116,
+   "intercept": -0.050632,
+   "sigma": 1.047,
+   "typical_stint": 36.0,
+   "metrics": {
+    "rows_train": 17457,
+    "rows_test": 5322,
+    "mae": 0.672,
+    "r2": 0.024
+   }
+  }
+ },
+ "pit": {
+  "type": "logistic",
+  "features": [
+   {
+    "name": "life_frac",
+    "label": "tyre age vs normal stint",
+    "mean": 0.463514,
+    "scale": 0.285009
+   },
+   {
+    "name": "over_life",
+    "label": "tyres past their normal life",
+    "mean": 0.005327,
+    "scale": 0.063675
+   },
+   {
+    "name": "laps_left_frac",
+    "label": "share of race left",
+    "mean": 0.507165,
+    "scale": 0.274095
+   },
+   {
+    "name": "position_norm",
+    "label": "track position",
+    "mean": 0.499135,
+    "scale": 0.304178
+   },
+   {
+    "name": "gap_ahead_c",
+    "label": "gap to car ahead",
+    "mean": 5.811039,
+    "scale": 8.031122
+   },
+   {
+    "name": "gap_behind_c",
+    "label": "gap to car behind",
+    "mean": 5.811039,
+    "scale": 8.031122
+   },
+   {
+    "name": "sc",
+    "label": "safety car",
+    "mean": 0.032435,
+    "scale": 0.177152
+   },
+   {
+    "name": "vsc",
+    "label": "virtual safety car",
+    "mean": 0.007764,
+    "scale": 0.087773
+   },
+   {
+    "name": "needs_compound",
+    "label": "second compound still owed",
+    "mean": 0.284226,
+    "scale": 0.451045
+   },
+   {
+    "name": "can_reach_end",
+    "label": "tyres can reach the flag",
+    "mean": 0.251165,
+    "scale": 0.433683
+   },
+   {
+    "name": "rain",
+    "label": "rain",
+    "mean": 0.03489,
+    "scale": 0.1835
+   },
+   {
+    "name": "wrong_tyre",
+    "label": "wrong tyre for conditions",
+    "mean": 0.033387,
+    "scale": 0.179644
+   },
+   {
+    "name": "soft",
+    "label": "on softs",
+    "mean": 0.116691,
+    "scale": 0.321052
+   },
+   {
+    "name": "medium",
+    "label": "on mediums",
+    "mean": 0.334769,
+    "scale": 0.47191
+   },
+   {
+    "name": "ahead_pitted",
+    "label": "car ahead just pitted",
+    "mean": 0.032385,
+    "scale": 0.17702
+   }
+  ],
+  "coef": [
+   1.305279,
+   -0.344322,
+   0.58953,
+   0.144795,
+   0.100782,
+   0.218861,
+   0.304006,
+   0.06862,
+   0.162544,
+   -0.203564,
+   0.088914,
+   0.056522,
+   0.083497,
+   0.043113,
+   0.374179
+  ],
+  "intercept": -4.185228,
+  "threshold": 0.13,
+  "metrics": {
+   "rows_train": 39926,
+   "rows_test": 9035,
+   "test_races": [
+    "2024-16",
+    "2024-17",
+    "2024-18",
+    "2024-19",
+    "2024-20",
+    "2024-21",
+    "2024-22",
+    "2024-23",
+    "2024-24"
+   ],
+   "base_rate": 0.0336,
+   "auc": 0.847,
+   "log_loss": 0.1089,
+   "brier": 0.0268,
+   "f1_at_threshold": 0.291,
+   "in_sample": false
+  }
+ },
+ "undercut": {
+  "type": "logistic",
+  "features": [
+   {
+    "name": "gap",
+    "label": "gap to car ahead",
+    "mean": 1.788918,
+    "scale": 0.893437
+   },
+   {
+    "name": "tyre_age_delta",
+    "label": "tyre age advantage",
+    "mean": -0.568182,
+    "scale": 6.044523
+   },
+   {
+    "name": "ahead_life_frac",
+    "label": "rival's tyre age",
+    "mean": 0.677059,
+    "scale": 0.234719
+   },
+   {
+    "name": "life_frac",
+    "label": "tyre age vs normal stint",
+    "mean": 0.698452,
+    "scale": 0.226652
+   },
+   {
+    "name": "overtake_index",
+    "label": "how easy the track is to pass on",
+    "mean": 0.149367,
+    "scale": 0.054048
+   },
+   {
+    "name": "laps_left_frac",
+    "label": "share of race left",
+    "mean": 0.615988,
+    "scale": 0.217728
+   }
+  ],
+  "coef": [
+   -0.976111,
+   0.973239,
+   -0.644015,
+   0.556585,
+   0.187016,
+   0.248567
+  ],
+  "intercept": -0.319257,
+  "threshold": 0.21,
+  "metrics": {
+   "rows_train": 220,
+   "rows_test": 40,
+   "test_races": [
+    "2024-16",
+    "2024-17",
+    "2024-18",
+    "2024-19",
+    "2024-20",
+    "2024-21",
+    "2024-22",
+    "2024-23",
+    "2024-24"
+   ],
+   "base_rate": 0.4462,
+   "auc": 0.75,
+   "log_loss": 0.6075,
+   "brier": 0.2041,
+   "f1_at_threshold": 0.769,
+   "in_sample": false
+  }
+ },
+ "overtake": {
+  "type": "logistic",
+  "features": [
+   {
+    "name": "gap_ahead",
+    "label": "gap_ahead",
+    "mean": 0.707279,
+    "scale": 0.268665
+   },
+   {
+    "name": "pace_delta",
+    "label": "pace advantage",
+    "mean": 0.070763,
+    "scale": 0.839255
+   },
+   {
+    "name": "tyre_age_delta",
+    "label": "tyre age advantage",
+    "mean": 1.446413,
+    "scale": 6.496487
+   },
+   {
+    "name": "softness_delta",
+    "label": "softer compound",
+    "mean": 0.003231,
+    "scale": 0.581284
+   },
+   {
+    "name": "drs",
+    "label": "within DRS range",
+    "mean": 0.83545,
+    "scale": 0.370774
+   },
+   {
+    "name": "overtake_index",
+    "label": "how easy the track is to pass on",
+    "mean": 0.12181,
+    "scale": 0.055288
+   },
+   {
+    "name": "rain",
+    "label": "rain",
+    "mean": 0.031529,
+    "scale": 0.174741
+   }
+  ],
+  "coef": [
+   -1.274299,
+   0.326133,
+   0.709711,
+   0.008714,
+   -0.312996,
+   0.707329,
+   -0.010187
+  ],
+  "intercept": -2.857652,
+  "threshold": 0.24,
+  "metrics": {
+   "rows_train": 8976,
+   "rows_test": 1836,
+   "test_races": [
+    "2024-16",
+    "2024-17",
+    "2024-18",
+    "2024-19",
+    "2024-20",
+    "2024-21",
+    "2024-22",
+    "2024-23",
+    "2024-24"
+   ],
+   "base_rate": 0.1219,
+   "auc": 0.836,
+   "log_loss": 0.3122,
+   "brier": 0.0919,
+   "f1_at_threshold": 0.517,
+   "in_sample": false
+  }
+ },
+ "weather": {
+  "type": "logistic",
+  "features": [
+   {
+    "name": "rain",
+    "label": "rain",
+    "mean": 0.035014,
+    "scale": 0.183815
+   },
+   {
+    "name": "humidity",
+    "label": "humidity",
+    "mean": 53.085619,
+    "scale": 13.488993
+   },
+   {
+    "name": "track_temp",
+    "label": "track temperature",
+    "mean": 35.537245,
+    "scale": 7.788545
+   },
+   {
+    "name": "air_temp",
+    "label": "air temperature",
+    "mean": 23.662866,
+    "scale": 4.484835
+   }
+  ],
+  "coef": [
+   0.99039,
+   1.776264,
+   -2.456683,
+   0.491775
+  ],
+  "intercept": -3.528825,
+  "threshold": 0.76,
+  "metrics": {
+   "rows_train": 41498,
+   "rows_test": 9475,
+   "test_races": [
+    "2024-16",
+    "2024-17",
+    "2024-18",
+    "2024-19",
+    "2024-20",
+    "2024-21",
+    "2024-22",
+    "2024-23",
+    "2024-24"
+   ],
+   "base_rate": 0.0586,
+   "auc": 1.0,
+   "log_loss": 0.3008,
+   "brier": 0.1086,
+   "f1_at_threshold": 1.0,
+   "in_sample": false
+  }
+ },
+ "results": {
+  "version": 1,
+  "source": {
+   "dataset": "kaggle:rprkh15/f1-race-and-qualifying-data",
+   "years": [
+    1950,
+    2022
+   ],
+   "fitFrom": 1990,
+   "races": 1069,
+   "entries": 23835,
+   "drivers": 780,
+   "fittedRaces": 585
+  },
+  "units": "share of the field: 0 = first, 1 = last (finish models: among classified cars); modern = 1 for 2010 onward",
+  "expectedFinish": {
+   "features": [
+    "car_rank",
+    "car_rank_sq",
+    "modern"
+   ],
+   "coef": [
+    0.795376,
+    -0.066102,
+    -0.011666
+   ],
+   "intercept": 0.159534,
+   "residualSdPlaces": 3.034,
+   "metrics": {
+    "maePlaces": 2.489,
+    "r2": 0.571,
+    "trainRows": 6993,
+    "testRows": 1947
+   }
+  },
+  "fromGrid": {
+   "features": [
+    "car_rank",
+    "car_rank_sq",
+    "grid",
+    "grid_sq",
+    "car_x_grid",
+    "modern"
+   ],
+   "coef": [
+    0.199712,
+    -0.154549,
+    0.775788,
+    -0.422067,
+    0.398953,
+    -0.006422
+   ],
+   "intercept": 0.107887,
+   "residualSdPlaces": 2.848,
+   "metrics": {
+    "maePlaces": 2.297,
+    "r2": 0.619,
+    "trainRows": 6993,
+    "testRows": 1947
+   }
+  },
+  "expectedGrid": {
+   "features": [
+    "car_rank",
+    "car_rank_sq"
+   ],
+   "coef": [
+    0.809654,
+    0.053814
+   ],
+   "intercept": 0.084706,
+   "residualSdPlaces": 2.866,
+   "metrics": {
+    "maePlaces": 1.96,
+    "r2": 0.788,
+    "trainRows": 10254,
+    "testRows": 2310
+   }
+  },
+  "classifiedRate": {
+   "modern": 0.831,
+   "byCarRankQuartile": [
+    0.792,
+    0.706,
+    0.684,
+    0.65
+   ]
+  },
+  "experience": {
+   "bins": [
+    0,
+    5,
+    10,
+    20,
+    40,
+    60,
+    100,
+    150,
+    200
+   ],
+   "gapPct": [
+    0.0,
+    -0.2623,
+    -0.3587,
+    -0.3912,
+    -0.4744,
+    -0.5019,
+    -0.4754,
+    -0.4276,
+    -0.303
+   ],
+   "improvementToComePct": [
+    0.5019,
+    0.2397,
+    0.1432,
+    0.1107,
+    0.0276,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "pairs": 11883,
+   "rowsPerBin": [
+    665,
+    633,
+    1139,
+    1851,
+    1365,
+    2090,
+    1779,
+    1245,
+    1116
+   ]
+  }
+ }
+}

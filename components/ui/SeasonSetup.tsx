@@ -14,7 +14,8 @@ export function SeasonSetup({ onComplete, initialRules = null }) {
     weather: true,
     scFrequency: 'normal',
     failures: 'normal',
-    aiAggressiveness: 'normal'
+    aiAggressiveness: 'normal',
+    mlStrategy: true
   });
   
   const [selectedCircuits, setSelectedCircuits] = useState(() => {
@@ -145,6 +146,15 @@ export function SeasonSetup({ onComplete, initialRules = null }) {
               <option value="low">Low</option>
               <option value="normal">Normal</option>
               <option value="high">High</option>
+            </select>
+          </div>
+          {/* AI strategy */}
+          <div style={{ background: HUB.raised, border: `1px solid ${HUB.border}`, padding: '16px', borderRadius: '8px' }}>
+            <AlertTriangle size={16} strokeWidth={1.5} color={HUB.textMuted} style={{ marginBottom: '12px' }} />
+            <h4 style={{ margin: '0 0 8px', fontSize: '14px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>AI strategy</h4>
+            <select value={rules.mlStrategy === false ? 'classic' : 'intel'} onChange={(e) => setRules({...rules, mlStrategy: e.target.value === 'intel'})} style={{ width: '100%', height: '36px', background: HUB.raised, border: `1px solid ${HUB.borderMid}`, color: HUB.textPrimary, padding: '0 8px', borderRadius: '8px', cursor: 'pointer', fontFamily: HUB.fontRegular }}>
+              <option value="intel">Race intelligence (trained on F1 data)</option>
+              <option value="classic">Classic rules</option>
             </select>
           </div>
         </div>

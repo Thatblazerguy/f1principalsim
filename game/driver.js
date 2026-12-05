@@ -1,3 +1,5 @@
+import { computeOVR, ensureDriverDev } from "./driverDevelopment.js";
+
 export class Driver {
   constructor(name, pace, quali, racecraft, tyre, wet, consistency, market, salary, age, category) {
     Object.assign(this, {
@@ -40,17 +42,18 @@ export class Driver {
     // ── Personality & driving style ──
     if (this.preferredStyle === undefined) this.preferredStyle = null;
     if (this.personality === undefined) this.personality = null;
+
+    // ── Development: overtaking/defending + progression record (driverDevelopment.js) ──
+    ensureDriverDev(this);
   }
 
   errorChance() {
     return (100 - this.consistency) / 100;
   }
 
-  /** Average of the 6 core racing attributes */
+  /** Weighted rating of the eight racing attributes (see DEV_ATTRIBUTES) */
   overallRating() {
-    return Math.round(
-      (this.pace + this.quali + this.racecraft + this.consistency + this.tyre + this.wet) / 6
-    );
+    return computeOVR(this);
   }
 
   /** Average of the visible "big 4" stats */

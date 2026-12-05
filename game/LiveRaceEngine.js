@@ -5,6 +5,7 @@ import {
 } from "./raceEvents.js";
 import { strategies } from "../data/strategies.js";
 import { state } from "../state.js";
+import { raceIntelActive, decideAiRace } from "./ai/raceIntelligence.js";
 import {
   buildPaceProfile,
   expectedLapTime,
@@ -13,6 +14,9 @@ import {
   chooseNextCompound,
   parseStrategyCompounds,
   overtakeChance,
+  attackSkill,
+  defendSkill,
+  withAiAggression,
   dirtyAirPenalty,
   getOvertakingDifficulty,
   gaussian,
@@ -94,6 +98,7 @@ export class LiveRaceEngine {
     this.pitLog = [];    // PIT_STOP events for the post-race report
     this.overtakingDifficulty = getOvertakingDifficulty(track);
     this.weekendContext = weekendContext;
+    this.mlTeams = options.mlTeams || null; // evaluation only: limit the race-intelligence AI to these teams
 
     this.cars = this.initCars(teams, qualifyingGrid, playerSelectedStrategies, weekendContext);
     this.calculateFailures();
@@ -126,7 +131,7 @@ export class LiveRaceEngine {
         let profile = buildPaceProfile({ team, driver, track: this.track, isWet: this.isWet, weekendContext, appState: state });
         if (!isPlayer && this.rules.aiAggression) {
           // Season setting: aggressive AI races harder but makes more mistakes
-          profile = { ...profile, racecraft: profile.racecraft + this.rules.aiRacecraftDelta, mistakeChance: profile.mistakeChance * this.rules.aiMistakeMult };
+          profile = withAiAggression(profile, this.rules);
         }
 
         // Starting compound and stint plan from the chosen (or AI-picked) strategy
@@ -312,6 +317,11 @@ export class LiveRaceEngine {
      // Player cars are run by the player (or by the race engineer on auto)
      if (car.retired || car.isPlayer) return;
 
+     // Race intelligence (models trained on historical F1 data). Falls back to
+     // the rule-based logic below when no model is loaded or it's switched off.
+     const mlForTeam = !this.mlTeams || this.mlTeams.has(car.team.name);
+     if (raceIntelActive(state) && mlForTeam && this.mlAiLogic(car, idx)) return;
+
      // ── Tyres: pit near the end of the tyre's useful life ──
      if (!car.aiPitThreshold) car.aiPitThreshold = clamp(0.82 + this.rng() * 0.18 + this.rules.aiPitShift, 0.7, 1.05);
      const lapsLeft = this.totalLaps - car.distance;
@@ -353,6 +363,93 @@ export class LiveRaceEngine {
         car.driverMode = "Balanced";
         car.ersMode = "Balanced";
      }
+  }
+
+  /** Nearest running car behind (cars must be sorted). */
+  carBehind(i) {
+    for (let j = i + 1; j < this.cars.length; j++) {
+      const c = this.cars[j];
+      if (!c.retired && c.distance < this.totalLaps) return c;
+    }
+    return null;
+  }
+
+  /** This car's view of the race, as the race-intelligence models see it. */
+  mlView(car, idx) {
+    const lt = car.targetLapTime || this.track.baseTime;
+    const ahead = this.carAhead(idx);
+    const behind = this.carBehind(idx);
+    const inPit = (c) => c && (c.pitStopStatus === "InLap" || c.pitStopStatus === "Pitting");
+    const justPitted = (c) => c && (c.pitStopStatus === "Pitting" || c.pitStopStatus === "OutLap");
+    const lifeOf = (c) => tyreLife(c.profile, c.tireCompound);
+    const view = {
+      tyreAge: car.tyreAge,
+      life: lifeOf(car),
+      compound: car.tireCompound,
+      usedCompounds: car.usedCompounds,
+      position: idx + 1,
+      field: this.cars.filter((c) => !c.retired).length,
+      gapAhead: ahead ? (ahead.distance - car.distance) * lt : null,
+      gapBehind: behind ? (car.distance - behind.distance) * lt : null,
+      ahead: ahead ? { name: ahead.driver.name, tyreAge: ahead.tyreAge, life: lifeOf(ahead), compound: ahead.tireCompound, usedCompounds: ahead.usedCompounds, pitting: inPit(ahead), justPitted: justPitted(ahead), profile: ahead.profile, paceDelta: (ahead.basePace ?? lt) - (car.basePace ?? lt) } : null,
+      behind: behind ? { name: behind.driver.name, tyreAge: behind.tyreAge, life: lifeOf(behind), compound: behind.tireCompound, justPitted: justPitted(behind), profile: behind.profile, paceDelta: (behind.basePace ?? lt) - (car.basePace ?? lt) } : null,
+      profile: car.profile,
+      ers: car.ers,
+    };
+    const race = {
+      lap: Math.max(1, car.lap), totalLaps: this.totalLaps, sc: this.neutralisation === "SC", vsc: this.neutralisation === "VSC",
+      isWet: this.isWet, difficulty: this.overtakingDifficulty, trackTemp: this.track.trackTemp ?? 35,
+    };
+    return { view, race, ahead, behind };
+  }
+
+  /** Advice for one of our cars (pit wall card). null when no model is loaded. */
+  mlAdvice(carId) {
+    const idx = this.cars.findIndex((c) => c.id === carId);
+    if (idx < 0 || this.cars[idx].retired) return null;
+    const { view, race } = this.mlView(this.cars[idx], idx);
+    const d = decideAiRace(view, race);
+    return d ? { ...d, view } : null;
+  }
+
+  /**
+   * Strategy and pace calls from the race-intelligence models. The pit call is
+   * made once per lap (that's what the model was trained on); driving modes
+   * are revisited every quarter lap. Returns false to use the rule-based AI.
+   */
+  mlAiLogic(car, idx) {
+    const quarter = Math.floor(car.distance * 4);
+    if (car._mlQuarter === quarter) return true;
+    car._mlQuarter = quarter;
+
+    const { view, race, ahead } = this.mlView(car, idx);
+    const lap = race.lap;
+    const d = decideAiRace(view, race);
+    if (!d) return false;
+
+    if (car.pitStopStatus === "None" && d.pit && car._mlPitLap !== lap) {
+      car._mlPitLap = lap;
+      const lapsLeft = this.totalLaps - car.distance;
+      const dryUsed = new Set(car.usedCompounds.filter((c) => DRY_COMPOUNDS.includes(c)));
+      const needsRule = !this.isWet && dryUsed.size < 2;
+      const planned = car.plan[car.planIdx + 1];
+      const usable = planned && (!needsRule || !dryUsed.has(planned)) && tyreLife(car.profile, planned) * 1.15 >= lapsLeft;
+      car.nextTire = this.isWet ? "Intermediate" : usable ? planned : chooseNextCompound(car.profile, lapsLeft, car.usedCompounds, { lap: car.lap, totalLaps: this.totalLaps });
+      car.pitStopStatus = "InLap";
+      car.aiCall = { lap, kind: d.kind, reasons: d.reasons, confidence: d.confidence };
+      if (d.kind === "undercut" && ahead) this.addEvent(`${car.driver.name} boxes to undercut ${ahead.driver.name}`, { kind: "strategy", driver: car.id, other: ahead.id });
+    } else if (d.kind === "overcut" && car.aiCall?.kind !== "overcut") {
+      car.aiCall = { lap, kind: d.kind, reasons: d.reasons, confidence: d.confidence };
+    }
+
+    if (car.engineTemp > 115) {
+      car.ersMode = "Balanced";
+      car.driverMode = "Conserve";
+    } else {
+      car.driverMode = d.mode;
+      car.ersMode = d.ers;
+    }
+    return true;
   }
 
   saveSnapshot() {
@@ -459,8 +556,8 @@ export class LiveRaceEngine {
         } else {
           const p = overtakeChance({
             paceAdvantage: edge,
-            attackerRacecraft: car.profile.racecraft,
-            defenderRacecraft: ahead.profile.racecraft + (ahead.driverMode === "Defend" ? 6 : 0),
+            attackerRacecraft: attackSkill(car.profile),
+            defenderRacecraft: defendSkill(ahead.profile) + (ahead.driverMode === "Defend" ? 6 : 0),
             difficulty: car.lap <= 1 ? this.overtakingDifficulty * 0.6 : this.overtakingDifficulty,
             drs: car.lap > 2,
             tyreAgeDelta: ahead.tyreAge - car.tyreAge,

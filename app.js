@@ -7,6 +7,7 @@ import { Team } from "./game/team.js";
 import { ensureFinanceState } from "./utils/financeSystem.js";
 import { ensureEngineeringState } from "./utils/engineeringSystem.js";
 import { calendar } from "./data/calendar.js";
+import { connectRaceIntelService } from "./game/ai/raceIntelService.js";
 
 function setupDemoState() {
   resetAiTeams();
@@ -64,9 +65,12 @@ const DEMO_SCREENS = {
   history:     async (root) => (await import("./screens/history.tsx")).renderHistory(root),
   standings:   async (root) => (await import("./screens/leaderboard.tsx")).renderLeaderboard(root),
   finance:     async (root) => (await import("./screens/finance.tsx")).renderFinance(root),
+  setup:       async (root) => (await import("./screens/setup.tsx")).renderSetup(root),
 };
 
 async function boot() {
+  // Optional Python race-intelligence service: fetched in the background, never blocks start-up
+  connectRaceIntelService();
   await syncDriversFromOpenF1();
   const root = document.getElementById("app");
   const params = new URLSearchParams(window.location.search);

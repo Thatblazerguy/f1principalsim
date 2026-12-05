@@ -1,0 +1,62 @@
+/* Mini driver card: landscape tile reusing the rarity palettes of .dc-wrap[data-rarity]. */
+.dc-wrap.dc-mini {
+  --dc-shape: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  display: block;
+  aspect-ratio: auto;
+  width: 100%;
+  height: 60px;
+  transform-style: flat;
+  cursor: default;
+  text-align: left;
+  transition: transform 220ms var(--ct-ease), filter 200ms;
+}
+button.dc-wrap.dc-mini { cursor: pointer; }
+.dc-mini .dc-gap { inset: 2px; }
+.dc-mini .dc-face { inset: 3px; }
+.dc-mini:not(.is-selected) { filter: brightness(0.82) saturate(0.85); }
+.dc-mini:hover { filter: none; transform: translateX(2px); }
+.dc-mini:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.dcm-num {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  font-family: 'Formula1-Wide', sans-serif; font-size: 40px; line-height: 1;
+  color: transparent; -webkit-text-stroke: 1px var(--dc-rule);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.dcm-body {
+  position: absolute; inset: 3px;
+  display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center;
+  color: var(--dc-ink);
+}
+.dcm-rating {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  height: 100%;
+  border-right: 1px solid var(--dc-rule);
+}
+.dcm-ovr { font-family: 'Formula1-Bold', sans-serif; font-size: 24px; line-height: 0.9; letter-spacing: -0.02em; }
+.dcm-tag { font-family: 'Formula1-Bold', sans-serif; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dc-ink-soft); }
+.dcm-boost { font-family: 'Formula1-Bold', sans-serif; font-size: 10px; color: #34d399; }
+
+.dcm-names { min-width: 0; padding: 0 10px 0 10px; display: flex; flex-direction: column; justify-content: center; position: relative; }
+.dcm-first { font-family: 'Formula1-Regular', sans-serif; line-height: 1.2; color: var(--dc-ink); opacity: 0.85; }
+.dcm-last { font-family: 'Formula1-Wide', sans-serif; line-height: 1.25; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+
+@media (prefers-reduced-motion: reduce) { .dc-wrap.dc-mini { transition: none; } }
+
+/* Photo: right edge, bottom-anchored, fading into the face on its left. */
+.dcm-photo {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 66px;
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent 0, black 30%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 30%);
+}
+.dcm-photo img {
+  position: absolute; left: 50%; bottom: -2px; height: 118%;
+  max-width: none; transform: translateX(-50%);
+  object-fit: contain; object-position: bottom;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
+  user-select: none;
+}
+.dcm-body.has-photo { right: 58px; }

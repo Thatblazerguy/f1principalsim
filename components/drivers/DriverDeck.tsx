@@ -62,7 +62,7 @@ export function DriverLineup({ drivers, selected, onSelect }: { drivers: any[]; 
 }
 
 // ─── Weekend telemetry + team (left, under lineup) ──────────────────────────
-export function WeekendPanel({ facts, roundNo, total, completed, weather, team, teamPos, activeProjects, onOpenCircuit, onGarage }: any) {
+export function WeekendPanel({ facts, roundNo, total, completed, weather, team, teamPos, activeProjects, onOpenCircuit, onGarage, cards }: any) {
   const progress = total ? completed / total : 0;
   return (
     <>
@@ -96,6 +96,7 @@ export function WeekendPanel({ facts, roundNo, total, completed, weather, team, 
           <span style={{ transform: `scaleX(${progress})` }} />
         </div>
         <span className="dm-faint">{completed} of {total} races run</span>
+        {cards}
         <button type="button" className="dm-garage" onClick={onGarage} aria-label={`Open the garage. ${activeProjects} upgrades in development`}>
           <svg viewBox="0 0 120 36" aria-hidden="true" className="dm-garage-car">
             <path d="M4 26h18l6-6h22l8-8h20l10 8h18l8 6h2v4H4z" />

@@ -199,3 +199,13 @@
   .mk-table { min-width: 640px; }
 }
 @media (prefers-reduced-motion: reduce) { .mk-card, .mk-bar > span { transition: none; } }
+
+/* Trading-card grid */
+.mk-grid--cards { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px 14px; }
+.mk-tcard { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.mk-tcard.is-over .dc-wrap { filter: saturate(0.55) brightness(0.85); }
+.mk-tcard-foot { display: grid; gap: 6px; padding: 0 4px; }
+.mk-tcard-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--t3); }
+.mk-tcard-foot > button { width: 100%; justify-content: center; }
+.mk-tcard .mk-star { top: 6px; right: 6px; z-index: 5; background: rgba(0, 0, 0, 0.55); }
+.mk-pro-card { width: 150px; flex-shrink: 0; }

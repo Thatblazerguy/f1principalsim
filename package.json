@@ -20,7 +20,9 @@
     "check": "npm run lint && npm run typecheck && npm test",
     "train:setup": "node scripts/train-setup-model.mjs",
     "train:strategy": "node scripts/train-strategy-model.mjs",
-    "eval:strategy": "node scripts/eval-strategy-model.mjs"
+    "eval:strategy": "node scripts/eval-strategy-model.mjs",
+    "eval:race-intel": "node scripts/eval-race-intel.mjs",
+    "eval:race-intel:live": "node scripts/eval-race-intel-live.mjs"
   },
   "keywords": [],
   "author": "",

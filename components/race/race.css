@@ -417,6 +417,7 @@ html[data-theme="light"] .rc-root { --ty-soft: #d6363c; --ty-medium: #c49a12; --
 .rc-model-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hub-t2); }
 .rc-model-row em { margin-left: 6px; font-size: 10px; padding: 0 4px; border: 1px solid var(--rc-line2); border-radius: 3px; color: var(--hub-t3); }
 .rc-model-row strong { font-weight: 400; }
+.rc-intel-why { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--hub-t3); }
 .rc-model-row.is-best { color: var(--hub-t1); }
 .rc-model-row.is-best strong { color: var(--hub-pos); }
 

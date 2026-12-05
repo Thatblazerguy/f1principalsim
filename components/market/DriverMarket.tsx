@@ -6,7 +6,6 @@ import { AnimatedNumber } from '../ui/motion.tsx';
 import { usePrefersReducedMotion } from '../driverToolsMotion.ts';
 import { DriverRadarCompare } from '../DriverRadarCompare.tsx';
 import { ContractBuilder } from '../ContractBuilder.tsx';
-import { Monogram } from '../commercial/commercialUi.tsx';
 import { getDriverNationality } from '../../utils/driverProfileModel.js';
 import { getChiefScoutRecommendations } from '../../utils/chiefScout.js';
 import {
@@ -15,6 +14,9 @@ import {
 } from '../../game/transferMarket.js';
 import { DriverProfile, Avatar, money } from './DriverProfile.tsx';
 import { ensureAcademy, ovr as acOvr, potential as acPot, promotionAdvice, superLicence, SERIES as AC_SERIES, trajectory } from '../../game/academyEngine.js';
+import { DriverCard } from '../cards/DriverCard.tsx';
+import { cardModel } from '../cards/driverCardModel.ts';
+import { getDriverHeadshotUrl } from '../../data/drivers.js';
 import './market.css';
 
 type Tab = 'free' | 'contracted' | 'prospects' | 'academy' | 'shortlist' | 'negotiations';
@@ -34,32 +36,41 @@ const SORTS: Record<string, { label: string; fn: (a: any, b: any) => number }> =
 };
 const rangeText = (v: any) => (Array.isArray(v) ? `${v[0]}–${v[1]}` : String(v));
 
-function Card({ row, onOpen, shortlisted, onStar, reduced }: any) {
-  const { d, team, role, sv, av, value } = row;
-  const nat = getDriverNationality(d);
+/**
+ * Market entry as a trading card. Everything shown comes from what the team has
+ * scouted (scoutView); opening it goes to the unchanged DriverProfile, where
+ * all recruitment and contract actions live.
+ */
+function Card({ row, onOpen, shortlisted, onStar, reduced, appState, budget }: any) {
+  const { d, team, role, sv, av, st } = row;
+  const contracted = Boolean(team);
+  const fee = contracted ? st.fee : (d.salary || 0);
+  const overBudget = contracted && fee > budget;
+  const model = cardModel(d, {
+    appState, scout: sv, teamName: team?.name ?? null,
+    role: team ? (role === 'race' ? 'RACE' : 'RES') : null,
+    fee, feeLabel: contracted ? 'Fee' : 'Ask',
+  });
+  const badge = overBudget ? { label: 'Over budget', tone: 'neg' as const } : { label: contracted ? 'Contracted' : d.category === 'F2' ? 'F2 prospect' : 'Available', tone: contracted ? 'neutral' as const : 'pos' as const };
   return (
-    <motion.article layout={!reduced} className={`mk-card tone-${av.tone}`} initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-      <button type="button" className="mk-card-main" onClick={() => onOpen(d.name)}>
-        <span className="mk-card-top">
-          <Avatar driver={d} />
-          <span className="mk-card-id">
-            <strong>{d.name}</strong>
-            <em>{nat?.flag ? `${nat.flag} ` : ''}{nat?.code || ''}{nat ? ' · ' : ''}Age {d.age ?? '–'}</em>
-          </span>
-          <span className="mk-ovr" title={`Overall ${rangeText(sv.overall)}`}>{Array.isArray(sv.overall) ? `${sv.overall[0]}+` : sv.overall}</span>
-        </span>
-        <span className="mk-card-team">
-          {team ? <><Monogram name={team.name} size={20} />{team.name} · {role === 'race' ? 'race seat' : 'reserve'}</> : <span className="mk-free">{d.category === 'F2' ? 'F2 prospect' : 'Free agent'}</span>}
-          {team && <span className="mk-years">{d.contractYearsRemaining} yr{d.contractYearsRemaining === 1 ? '' : 's'} left</span>}
-        </span>
-        <span className="mk-card-figs">
-          <span><em>Potential</em><b>{rangeText(sv.potential)}</b></span>
-          <span><em>Value</em><b>{money(value)}</b></span>
-          <span><em>{team ? 'Salary' : 'Asking'}</em><b>{money(d.salary || 0)}</b></span>
-          <span><em>Scouted</em><b className="mk-dots">{SCOUT_LEVELS.slice(1).map((s) => <i key={s.level} className={sv.level >= s.level ? 'on' : ''} />)}</b></span>
-        </span>
+    <motion.article layout={!reduced} className={`mk-tcard ${overBudget ? 'is-over' : ''}`} initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
+      <DriverCard
+        model={model}
+        headshot={getDriverHeadshotUrl(d)}
+        badge={badge}
+        onSelect={() => onOpen(d.name)}
+        label={`${d.name}, overall ${model.ovrText}, ${team ? `${team.name} ${role === 'race' ? 'race seat' : 'reserve'}` : 'free agent'}, ${contracted ? `transfer fee about ${money(fee)}` : `asking ${money(fee)} a season`}${overBudget ? ', over your budget' : ''}. ${av.label}. Open profile`}
+      />
+      <div className="mk-tcard-foot">
         <span className={`mk-avail is-${av.tone}`}><span className="mk-avail-dot" />{av.label}</span>
-      </button>
+        <span className="mk-tcard-meta">
+          {team ? `${d.contractYearsRemaining} yr${d.contractYearsRemaining === 1 ? '' : 's'} left` : 'Unsigned'} · Pot {rangeText(sv.potential)}
+          <b className="mk-dots" title={`Scouting level ${sv.level}`}>{SCOUT_LEVELS.slice(1).map((s) => <i key={s.level} className={sv.level >= s.level ? 'on' : ''} />)}</b>
+        </span>
+        <button type="button" className={btnClass(overBudget ? 'secondary' : 'primary')} style={btn(overBudget ? 'secondary' : 'primary', 'sm')} onClick={() => onOpen(d.name)}>
+          {contracted ? 'Approach' : 'Recruit'}
+        </button>
+      </div>
       <button type="button" className={`mk-star ${shortlisted ? 'is-on' : ''}`} onClick={() => onStar(d.name)} aria-pressed={shortlisted} aria-label={shortlisted ? `Remove ${d.name} from shortlist` : `Add ${d.name} to shortlist`}>
         <Star size={14} strokeWidth={1.5} fill={shortlisted ? 'currentColor' : 'none'} />
       </button>
@@ -202,9 +213,9 @@ export function DriverMarket({ appState, onPersist }: { appState: any; onPersist
               </AnimatePresence>
               {tab === 'contracted' && <p className="mk-note">These drivers have contracts. Moving one needs the driver's agreement and their team's: personal terms, then a transfer fee, unless the contract is ending and a pre-contract is possible. Labels come from contract length, team form, satisfaction, career goals and your team's pull.</p>}
               {tab === 'prospects' && <p className="mk-note">Unsigned F2 drivers aren't raced round by round. Sign one to the academy, paid from the academy budget, and they race in the junior championships, earning results and Super Licence points.</p>}
-              <motion.div className="mk-grid" key={tab} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+              <motion.div className="mk-grid mk-grid--cards" key={tab} initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
                 <AnimatePresence initial={false}>
-                  {rows.map((r) => <Card key={r.d.name} row={r} onOpen={setOpen} shortlisted={m.shortlist.includes(r.d.name)} onStar={star} reduced={reduced} />)}
+                  {rows.map((r) => <Card key={r.d.name} row={r} onOpen={setOpen} shortlisted={m.shortlist.includes(r.d.name)} onStar={star} reduced={reduced} appState={appState} budget={ov.budget} />)}
                 </AnimatePresence>
                 {!rows.length && <p className="mk-empty">No drivers match.</p>}
               </motion.div>

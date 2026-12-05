@@ -1,0 +1,238 @@
+/*
+ * Create Your Team: bespoke lighting, depth and material styles.
+ * Layout, spacing and type sizing live in Tailwind classes on the components;
+ * this file holds what utilities can't express cleanly (layered light,
+ * team-colour mixes, reflections, the blueprint background).
+ *
+ * --ct-team is the player's chosen team colour, set on .ct-root.
+ */
+
+/* Reset the app's global button/input styles inside this screen. Lives in the
+   base layer so Tailwind utilities still win. */
+@layer base {
+  .ct-root button {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    transition: none;
+  }
+  .ct-root button:active:not(:disabled) { transform: none; }
+  .ct-root h1, .ct-root h2, .ct-root h3, .ct-root h4, .ct-root p { margin: 0; font-weight: 400; }
+  .ct-root ul { margin: 0; padding: 0; list-style: none; }
+}
+
+.ct-root {
+  --ct-bg: #080808;
+  --ct-surface: #111214;
+  --ct-graphite: #1a1b1e;
+  --ct-line: rgba(237, 237, 237, 0.08);
+  --ct-line-strong: rgba(237, 237, 237, 0.14);
+  --ct-text: #ededed;
+  --ct-muted: #8e8e94;
+  --ct-faint: #5f5f66;
+  --ct-red: #e10600;
+  --ct-green: #34d399;
+  --ct-neg: #f05252;
+  --ct-team: #e10600;
+  --ct-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--ct-bg);
+  color: var(--ct-text);
+  font-family: 'Formula1-Regular', sans-serif;
+  color-scheme: dark;
+}
+
+/* ── Background stage ──────────────────────────────────────────────────── */
+.ct-stage { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+.ct-ambient {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  will-change: transform;
+}
+.ct-ambient--team {
+  width: 60vw; height: 60vw; left: -18vw; top: -26vw;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ct-team) 22%, transparent), transparent 65%);
+  animation: ct-drift 28s var(--ct-ease) infinite alternate;
+}
+.ct-ambient--cool {
+  width: 50vw; height: 50vw; right: -20vw; top: 20vh;
+  background: radial-gradient(circle, rgba(120, 140, 170, 0.08), transparent 65%);
+  animation: ct-drift 34s var(--ct-ease) infinite alternate-reverse;
+}
+@keyframes ct-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(4vw, 3vh, 0); }
+}
+.ct-floor {
+  position: absolute;
+  left: -25%; right: -25%; bottom: -10vh; height: 70vh;
+  background-image:
+    linear-gradient(rgba(237, 237, 237, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(237, 237, 237, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  transform: perspective(700px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 75%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent 75%);
+}
+.ct-blueprint { position: absolute; right: -6vw; bottom: 4vh; width: min(1100px, 82vw); opacity: 0.5; }
+.ct-vignette {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 30%, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
+}
+.ct-grain {
+  position: absolute; inset: 0; opacity: 0.035; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ── Selectable 3D cards ───────────────────────────────────────────────── */
+.ct-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  isolation: isolate;
+  outline: none;
+}
+.ct-card:disabled { cursor: not-allowed; }
+.ct-card:focus-visible .ct-card-face { outline: 2px solid color-mix(in srgb, var(--ct-team) 80%, white); outline-offset: 2px; }
+
+.ct-card-face {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(165deg, rgba(30, 31, 35, 0.9), rgba(16, 17, 19, 0.94) 60%);
+  border: 1px solid var(--ct-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color 260ms var(--ct-ease), background-color 260ms var(--ct-ease);
+}
+.ct-card:hover:not(:disabled) .ct-card-face { border-color: var(--ct-line-strong); }
+
+/* Cast shadow: a separate layer so lifting a card only fades opacity. */
+.ct-card-shadow {
+  display: block;
+  position: absolute; inset: 6% 4% -2% 4%;
+  border-radius: inherit;
+  background: rgba(0, 0, 0, 0.85);
+  filter: blur(18px);
+  opacity: 0;
+  z-index: -1;
+  transform: translateZ(-1px);
+  transition: opacity 320ms var(--ct-ease);
+}
+.ct-card:hover:not(:disabled) .ct-card-shadow { opacity: 0.55; }
+.ct-card.is-selected .ct-card-shadow {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ct-glow, var(--ct-team)) 45%, black);
+}
+
+/* Selection: team-coloured rim, interior wash and a reflection on the glass. */
+.ct-card.is-selected .ct-card-face {
+  border-color: color-mix(in srgb, var(--ct-team) 70%, transparent);
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--ct-team) 16%, transparent), transparent 60%),
+    linear-gradient(165deg, rgba(34, 30, 31, 0.95), rgba(16, 14, 15, 0.96) 65%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px color-mix(in srgb, var(--ct-team) 20%, transparent),
+    inset 0 -30px 50px -40px color-mix(in srgb, var(--ct-team) 60%, transparent);
+}
+.ct-card-reflection {
+  display: block;
+  position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.06) 45%, transparent 55%);
+  opacity: 0;
+  transform: translateX(-30%);
+  transition: opacity 400ms var(--ct-ease), transform 900ms var(--ct-ease);
+}
+.ct-card.is-selected .ct-card-reflection { opacity: 1; transform: translateX(20%); }
+.ct-card-glare { display: block; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; mix-blend-mode: screen; }
+
+.ct-check {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--ct-team);
+  color: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ct-team) 18%, transparent), 0 4px 12px color-mix(in srgb, var(--ct-team) 50%, transparent);
+}
+
+/* ── Form controls ─────────────────────────────────────────────────────── */
+.ct-root .ct-input {
+  width: 100%;
+  margin: 0;
+  height: 56px;
+  padding: 0 16px 0 18px;
+  border-radius: 8px;
+  border: 1px solid var(--ct-line-strong);
+  background: linear-gradient(180deg, rgba(8, 8, 8, 0.85), rgba(20, 21, 23, 0.85));
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+  color: var(--ct-text);
+  font-family: 'Formula1-Wide', sans-serif;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  outline: none;
+  transition: border-color 200ms var(--ct-ease), box-shadow 200ms var(--ct-ease);
+}
+.ct-root .ct-input::placeholder { color: var(--ct-faint); font-family: 'Formula1-Regular', sans-serif; letter-spacing: 0; font-size: 14px; }
+.ct-root .ct-input:focus {
+  border-color: color-mix(in srgb, var(--ct-team) 70%, transparent);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), 0 0 0 3px color-mix(in srgb, var(--ct-team) 18%, transparent);
+}
+
+.ct-seg {
+  position: relative;
+  border-radius: 8px;
+  border: 1px solid var(--ct-line);
+  background: rgba(8, 8, 8, 0.5);
+  cursor: pointer;
+  transition: border-color 200ms var(--ct-ease), background-color 200ms var(--ct-ease);
+}
+.ct-seg:hover { border-color: var(--ct-line-strong); }
+.ct-seg[aria-checked='true'] {
+  border-color: color-mix(in srgb, var(--ct-team) 65%, transparent);
+  background: color-mix(in srgb, var(--ct-team) 10%, rgba(8, 8, 8, 0.6));
+}
+.ct-seg:focus-visible { outline: 2px solid color-mix(in srgb, var(--ct-team) 80%, white); outline-offset: 2px; }
+
+.ct-swatch {
+  flex: none; width: 30px; height: 30px; border-radius: 50%;
+  cursor: pointer;
+  box-shadow: inset 0 -6px 10px rgba(0, 0, 0, 0.35), inset 0 2px 3px rgba(255, 255, 255, 0.35);
+  transition: transform 200ms var(--ct-ease), box-shadow 200ms var(--ct-ease);
+}
+.ct-swatch:hover { transform: translateY(-2px); }
+.ct-swatch[aria-checked='true'] {
+  box-shadow:
+    inset 0 -6px 10px rgba(0, 0, 0, 0.35), inset 0 2px 3px rgba(255, 255, 255, 0.35),
+    0 0 0 2px var(--ct-bg), 0 0 0 3.5px currentColor, 0 6px 16px -4px currentColor;
+}
+.ct-swatch:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+.ct-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ct-line);
+  font-size: 12px; color: var(--ct-muted);
+  cursor: pointer;
+  transition: color 160ms var(--ct-ease), border-color 160ms var(--ct-ease), background-color 160ms var(--ct-ease);
+}
+.ct-chip:hover { color: var(--ct-text); }
+.ct-chip[aria-pressed='true'] { color: var(--ct-text); border-color: var(--ct-line-strong); background: rgba(255, 255, 255, 0.05); }
+
+/* Thin scrollbar for the driver market. */
+.ct-scroll { scrollbar-width: thin; scrollbar-color: rgba(237, 237, 237, 0.16) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-ambient--team, .ct-ambient--cool { animation: none; }
+  .ct-card-reflection { transition: none; }
+}

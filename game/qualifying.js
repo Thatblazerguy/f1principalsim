@@ -56,9 +56,10 @@ export function simulateQualifying(teams, track, weekendContext, options = {}) {
           fuelFrac: 0.05,
         });
         // One-lap specialists vs race-pace drivers
-        const qualiSkillDelta = -((d.quali ?? d.pace ?? 85) - profile.raceSkill) * DRIVER_SECONDS_PER_POINT;
+        // profile.raceSkill already carries any Driver of the Week boost, so add it to quali too
+        const qualiSkillDelta = -((d.quali ?? d.pace ?? 85) + (profile.formBoost || 0) - profile.raceSkill) * DRIVER_SECONDS_PER_POINT;
         const boost = -getQualifyingBoost(t) * DRIVER_QUALI_COEFF;
-        const sigma = (QUALI_SIGMA_BASE + (100 - (d.consistency ?? 85)) * QUALI_SIGMA_PER_POINT) * (isWet ? 1.8 : 1);
+        const sigma = (QUALI_SIGMA_BASE + (100 - Math.min(100, profile.consistency)) * QUALI_SIGMA_PER_POINT) * (isWet ? 1.8 : 1);
         const noise = clamp(gaussian(rng) * sigma, -2.5 * sigma, 2.5 * sigma);
         const lap = base + qualiSkillDelta + boost + noise;
         return { driver: d, team: t, lap, isWet };

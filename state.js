@@ -1,6 +1,7 @@
 import { createAiTeams, reconcileRosters } from "./data/teams.js";
 import { Team } from "./game/team.js";
 import { Driver } from "./game/driver.js";
+import { ensureDriverDev } from "./game/driverDevelopment.js";
 import { ensureFinanceState } from "./utils/financeSystem.js";
 import { ensureEngineeringState } from "./utils/engineeringSystem.js";
 import { calendar } from "./data/calendar.js";
@@ -70,6 +71,8 @@ function hydrateClass(obj, clazz) {
           pressureResistance: 55 + Math.floor(Math.random() * 35),
         };
       }
+      // Older saves: add overtaking/defending and the development record
+      ensureDriverDev(obj);
     }
   }
   return obj;

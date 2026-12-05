@@ -8,7 +8,10 @@ import {
   PROFILE_ATTRS, ATTRIBUTE_LABELS, PROGRAMMES, WORKLOADS, programmeEffectiveness, knowledgeOf, superLicence, promotionAdvice,
   championshipPosition, nextSeries, LADDER, loanProgress, trajectory,
 } from '../../game/academyEngine.js';
-import { Avatar, Badge, EstBar, Spark, Traj, Morale, money, nationalityText, EASE } from './parts.tsx';
+import { Badge, EstBar, Spark, Traj, Morale, money, nationalityText, EASE } from './parts.tsx';
+import { DriverCard } from '../cards/DriverCard.tsx';
+import { academyCardModel } from './academyCards.tsx';
+import { getDriverHeadshotUrl } from '../../data/drivers.js';
 
 /*
  * Driver profile drawer. What it shows depends on what the academy knows:
@@ -61,7 +64,7 @@ function Body({ state, d, onClose, act, onCompare, onScout, shortlisted, onShort
   return (
     <>
       <header className="ac-drawer-head">
-        <Avatar d={d} size={64} />
+        <div className="ac-drawer-card"><DriverCard model={academyCardModel(state, d, { ours: mine })} headshot={getDriverHeadshotUrl(d)} maxTilt={10} /></div>
         <div>
           <h2>{d.name}</h2>
           <p>{d.age} · {nationalityText(d)} · {series?.label || 'Junior racing'}{d.loanStatus?.team ? ` · ${d.loanStatus.team}` : d.aiTeam ? ` · ${d.aiTeam} junior programme` : d.juniorTeam ? ` · ${d.juniorTeam}` : ''}</p>

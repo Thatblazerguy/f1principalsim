@@ -1,0 +1,92 @@
+/* Driver of the Week: post-race reveal panel and history strip. */
+.dotw-panel {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 18px;
+  padding: 22px 24px;
+  border: 1px solid rgba(192, 140, 255, 0.28);
+  border-radius: 10px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(126, 70, 214, 0.28), transparent 55%),
+    radial-gradient(90% 120% at 100% 100%, rgba(247, 215, 116, 0.12), transparent 60%),
+    #111214;
+}
+.dotw-panel--empty {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px;
+  border-color: var(--ct-line-strong);
+  background: #111214;
+  color: var(--ct-muted);
+  font-size: 13px;
+}
+.dotw-burst {
+  position: absolute; inset: -40% -10% auto auto; width: 60%; aspect-ratio: 1;
+  background: conic-gradient(from 0deg, transparent 0 8%, rgba(247, 215, 116, 0.07) 8% 10%, transparent 10% 20%, rgba(192, 140, 255, 0.08) 20% 22%, transparent 22% 33%);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: dotw-spin 40s linear infinite;
+}
+@keyframes dotw-spin { to { transform: rotate(360deg); } }
+
+.dotw-stage { position: relative; display: grid; grid-template-columns: minmax(180px, 230px) 1fr; gap: 28px; align-items: center; }
+.dotw-card { position: relative; }
+.dotw-back {
+  position: absolute; inset: 0;
+  clip-path: polygon(9% 0, 36% 0, 40% 2.4%, 60% 2.4%, 64% 0, 91% 0, 100% 6%, 100% 87%, 50% 100%, 0 87%, 0 6%);
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0 2px, transparent 2px 9px),
+    linear-gradient(160deg, #3a1d6b, #1b0f33 55%, #4a3410);
+  display: grid; place-items: center;
+}
+.dotw-back-glow { position: absolute; inset: 20%; border-radius: 50%; background: radial-gradient(circle, rgba(247, 215, 116, 0.55), transparent 70%); filter: blur(6px); }
+.dotw-back-mark { position: relative; font-family: 'Formula1-Wide', sans-serif; font-size: 26px; letter-spacing: 0.18em; color: #f7d774; }
+
+.dotw-info { min-width: 0; }
+.dotw-title { margin-top: 6px !important; font-size: clamp(20px, 2.4vw, 30px); line-height: 1.05; text-transform: uppercase; color: #fff; }
+.dotw-name { margin-top: 6px !important; font-family: 'Formula1-Bold', sans-serif; font-size: 16px; color: var(--ct-text); }
+.dotw-name span { color: var(--ct-muted); font-family: 'Formula1-Regular', sans-serif; }
+
+.dotw-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; }
+.dotw-figs > div { padding: 10px 12px; border: 1px solid var(--ct-line); border-radius: 6px; background: rgba(255, 255, 255, 0.02); }
+.dotw-figs dt { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ct-muted); }
+.dotw-figs dd { margin: 4px 0 2px; font-size: 22px; color: #fff; }
+.dotw-figs span { font-size: 11px; color: var(--ct-faint); }
+
+.dotw-boost {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: center;
+  margin-top: 12px; padding: 10px 12px;
+  border: 1px solid rgba(247, 215, 116, 0.3); border-radius: 6px;
+  background: rgba(247, 215, 116, 0.06);
+  color: #f7d774; font-size: 13px;
+}
+.dotw-boost strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; }
+.dotw-boost em { grid-column: 2; font-style: normal; font-size: 11px; color: var(--ct-muted); }
+
+.dotw-runners { margin-top: 14px; }
+.dotw-runners ul { margin-top: 6px !important; display: grid; gap: 4px; }
+.dotw-runners li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; font-size: 12px; color: var(--ct-muted); }
+.dotw-runners b { color: var(--ct-text); font-weight: 400; font-family: 'Formula1-Bold', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dotw-runners em { font-style: normal; color: var(--ct-text); min-width: 3.5ch; text-align: right; }
+
+@media (max-width: 720px) {
+  .dotw-stage { grid-template-columns: 1fr; justify-items: center; }
+  .dotw-card { width: min(220px, 70vw); }
+  .dotw-info { width: 100%; }
+  .dotw-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .dotw-burst { animation: none; } }
+
+/* Drivers screen: fanned lineup hand (left column) and award history */
+.lc-hand-wrap { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin: 0 0 14px; }
+.lc-minis { display: grid; gap: 8px; }
+.lc-hand-cta { align-self: center; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--ct-muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.lc-hand-cta:hover { color: #fff; }
+.lc-hand-boost { font-size: 11px; color: #f7d774; text-decoration: none; }
+.lc-history { margin-bottom: 28px; }
+.lc-history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lc-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 14px !important; }
+.lc-awards li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--ct-line); border-radius: 8px; background: rgba(255, 255, 255, 0.015); }
+.lc-awards li.is-ours { border-color: rgba(192, 140, 255, 0.35); background: rgba(126, 70, 214, 0.08); }
+.lc-award-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12.5px; }
+.lc-award-info strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 15px; color: #fff; overflow-wrap: anywhere; }
+.lc-award-info em { font-style: normal; color: var(--ct-faint); }

@@ -151,6 +151,7 @@ export const EVENT_KINDS = {
   start: { label: "Start", severity: "info" },
   overtake: { label: "Overtake", severity: "notice" },
   pit: { label: "Pit stop", severity: "info" },
+  strategy: { label: "Strategy call", severity: "info" },
   fastest: { label: "Fastest lap", severity: "notice" },
   retire: { label: "Retirement", severity: "critical" },
   finish: { label: "Chequered flag", severity: "info" },

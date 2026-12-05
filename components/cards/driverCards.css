@@ -1,0 +1,343 @@
+/*
+ * Driver trading cards: collectible-card silhouette, layered metal borders,
+ * rarity finishes and pointer-driven holo/glare.
+ *
+ * Every layer of the card shares one clip-path (--dc-shape). The layers are
+ * inset by a few pixels each, so their edges read as stacked borders.
+ * Pointer position arrives as --mx / --my (0–100) from DriverCard.tsx.
+ */
+
+.dc-wrap {
+  --dc-shape: polygon(9% 0, 36% 0, 40% 2.4%, 60% 2.4%, 64% 0, 91% 0, 100% 6%, 100% 87%, 50% 100%, 0 87%, 0 6%);
+  --mx: 50; --my: 50;
+  position: relative;
+  aspect-ratio: 0.69;
+  width: 100%;
+  isolation: isolate;
+  transform-style: preserve-3d;
+}
+
+/* ── Rarity palettes ───────────────────────────────────────────────────── */
+.dc-wrap[data-rarity='elite'] {
+  --dc-metal: linear-gradient(155deg, #fff4c4 0%, #d8b25e 22%, #7d5a1a 46%, #f2d68a 64%, #8a6420 82%, #fbe7a6 100%);
+  --dc-face: radial-gradient(120% 70% at 30% 0%, #4a3a17 0%, #1c160a 45%, #0b0905 100%);
+  --dc-ink: #f6e3a4;
+  --dc-ink-soft: rgba(246, 227, 164, 0.62);
+  --dc-rule: rgba(246, 227, 164, 0.28);
+  --dc-glow: #e2bd62;
+  --dc-pattern: repeating-linear-gradient(120deg, rgba(246, 227, 164, 0.07) 0 1px, transparent 1px 9px);
+}
+.dc-wrap[data-rarity='worldclass'] {
+  --dc-metal: linear-gradient(155deg, #f4f7fb 0%, #9aa3b0 20%, #2a2f38 44%, #d6dce4 62%, #3a404a 80%, #eef2f7 100%);
+  --dc-face: radial-gradient(120% 70% at 30% 0%, #2c323c 0%, #12151a 48%, #060709 100%);
+  --dc-ink: #eef3f9;
+  --dc-ink-soft: rgba(225, 233, 243, 0.6);
+  --dc-rule: rgba(225, 233, 243, 0.22);
+  --dc-glow: #b8c7dc;
+  --dc-pattern: repeating-linear-gradient(60deg, rgba(230, 238, 248, 0.05) 0 1px, transparent 1px 7px);
+}
+.dc-wrap[data-rarity='special'] {
+  --dc-metal: conic-gradient(from calc(var(--mx) * 3.6deg) at 50% 50%, #ff9ad5, #9ab8ff, #8fffe0, #fff19a, #ffb08f, #c99aff, #ff9ad5);
+  --dc-face: radial-gradient(120% 70% at 30% 0%, #2a1f45 0%, #120d22 48%, #07050d 100%);
+  --dc-ink: #f3ecff;
+  --dc-ink-soft: rgba(236, 226, 255, 0.64);
+  --dc-rule: rgba(214, 196, 255, 0.28);
+  --dc-glow: #b79aff;
+  --dc-pattern: repeating-linear-gradient(135deg, rgba(200, 180, 255, 0.06) 0 1px, transparent 1px 6px);
+}
+.dc-wrap[data-rarity='standard'] {
+  --dc-metal: linear-gradient(155deg, #ffffff 0%, #c4c8ce 24%, #6b7078 48%, #e3e6ea 66%, #7b8088 84%, #f4f5f7 100%);
+  --dc-face: radial-gradient(120% 70% at 30% 0%, #2a2b2f 0%, #17181b 48%, #0b0b0d 100%);
+  --dc-ink: #f2f3f5;
+  --dc-ink-soft: rgba(242, 243, 245, 0.58);
+  --dc-rule: rgba(242, 243, 245, 0.18);
+  --dc-glow: #d7dbe0;
+  --dc-pattern: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 8px);
+}
+
+/* ── Shadow and selection glow (unclipped layers behind the card) ─────── */
+.dc-shadow {
+  position: absolute; left: 10%; right: 10%; bottom: -4%; height: 30%;
+  background: rgba(0, 0, 0, 0.9);
+  filter: blur(18px);
+  border-radius: 50%;
+  opacity: 0.45;
+  z-index: -2;
+  transition: opacity 320ms var(--ct-ease), transform 320ms var(--ct-ease);
+}
+.dc-wrap:hover .dc-shadow { opacity: 0.75; transform: translateY(8px) scale(1.04); }
+.dc-wrap.is-selected .dc-shadow { opacity: 0.9; transform: translateY(14px) scale(1.08); }
+
+.dc-glow {
+  position: absolute; inset: -5px;
+  filter: blur(12px);
+  opacity: 0;
+  z-index: -1;
+  transition: opacity 360ms var(--ct-ease);
+}
+.dc-glow > span { position: absolute; inset: 0; clip-path: var(--dc-shape); background: var(--ct-team); }
+.dc-wrap.is-selected .dc-glow { opacity: 0.85; }
+
+/* ── Clipped layers ────────────────────────────────────────────────────── */
+.dc-layer { position: absolute; clip-path: var(--dc-shape); }
+.dc-metal { inset: 0; background: var(--dc-metal); }
+.dc-gap { inset: 3px; background: #050505; }
+.dc-line { inset: 4.5px; background: var(--dc-metal); opacity: 0.75; }
+.dc-face { inset: 6px; background: var(--dc-face); overflow: hidden; }
+
+/* Selected: the outer metal takes the team colour, so the rim itself changes. */
+.dc-sel-rim {
+  inset: 0;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--ct-team) 40%, white), var(--ct-team) 40%, color-mix(in srgb, var(--ct-team) 50%, black) 70%, color-mix(in srgb, var(--ct-team) 60%, white));
+  opacity: 0;
+  transition: opacity 360ms var(--ct-ease);
+}
+.dc-wrap.is-selected .dc-sel-rim { opacity: 1; }
+
+.dc-pattern { position: absolute; inset: 0; background: var(--dc-pattern); }
+.dc-team-wash {
+  position: absolute; inset: 0;
+  background: radial-gradient(80% 55% at 70% 32%, color-mix(in srgb, var(--dc-team) 34%, transparent), transparent 70%);
+}
+.dc-ghost-num {
+  position: absolute; right: 6%; top: 8%;
+  font-family: 'Formula1-Wide', sans-serif;
+  font-size: clamp(56px, 9cqw + 30px, 120px);
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--dc-rule);
+  pointer-events: none;
+}
+
+/* Portrait: masked into the face, nudged against the tilt for depth. */
+.dc-portrait {
+  position: absolute; left: 18%; right: -4%; top: 4%; height: 58%;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+}
+.dc-portrait img {
+  position: absolute; left: 50%; bottom: 0;
+  height: 112%;
+  max-width: none;
+  transform: translateX(-50%);
+  object-fit: contain;
+  object-position: bottom;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.55)) saturate(1.02) contrast(1.05);
+  user-select: none;
+}
+
+/* Text scales with the card, not the viewport. */
+.dc-content { position: absolute; inset: 0; container-type: inline-size; color: var(--dc-ink); }
+.dc-ovr { font-family: 'Formula1-Bold', sans-serif; font-size: max(22px, 17cqw); line-height: 0.9; letter-spacing: -0.02em; }
+.dc-role { font-family: 'Formula1-Bold', sans-serif; font-size: max(9px, 5.4cqw); letter-spacing: 0.08em; }
+.dc-name { font-family: 'Formula1-Wide', sans-serif; font-size: 5.6cqw; letter-spacing: 0; line-height: 1.22; padding-block: 0.2cqw; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55); }
+.dc-first { font-family: 'Formula1-Regular', sans-serif; font-size: 4.2cqw; line-height: 1.15; color: var(--dc-ink); opacity: 0.85; }
+.dc-small { font-size: max(8px, 4.6cqw); }
+.dc-stat-val { font-family: 'Formula1-Bold', sans-serif; font-size: max(11px, 7cqw); font-variant-numeric: tabular-nums; }
+.dc-stat-key { font-family: 'Formula1-Regular', sans-serif; font-size: max(8px, 5cqw); letter-spacing: 0.06em; color: var(--dc-ink-soft); }
+.dc-fee { font-family: 'Formula1-Bold', sans-serif; font-size: max(10px, 6.2cqw); font-variant-numeric: tabular-nums; }
+.dc-rule { height: 1px; background: linear-gradient(90deg, transparent, var(--dc-rule), transparent); }
+
+.dc-flag {
+  display: block;
+  width: max(18px, 11cqw);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 1.5px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* ── Light: glare + foil ───────────────────────────────────────────────── */
+.dc-glare {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at calc(var(--mx) * 1%) calc(var(--my) * 1%), rgba(255, 255, 255, 0.28), transparent 45%);
+  mix-blend-mode: overlay;
+  opacity: 0;
+  transition: opacity 260ms var(--ct-ease);
+}
+.dc-sheen {
+  position: absolute; inset: -40%; pointer-events: none;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.16) 48%, rgba(255, 255, 255, 0.04) 52%, transparent 60%);
+  transform: translate3d(calc((var(--mx) - 50) * 0.6%), calc((var(--my) - 50) * 0.4%), 0);
+  mix-blend-mode: screen;
+  opacity: 0.35;
+  transition: opacity 260ms var(--ct-ease);
+}
+.dc-foil {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    repeating-linear-gradient(calc(110deg + var(--mx) * 0.4deg),
+      rgba(255, 120, 200, 0.5) 0%, rgba(120, 180, 255, 0.5) 6%, rgba(120, 255, 210, 0.5) 12%, rgba(255, 240, 140, 0.5) 18%, rgba(255, 120, 200, 0.5) 24%);
+  background-size: 200% 200%;
+  background-position: calc(var(--mx) * 1%) calc(var(--my) * 1%);
+  mix-blend-mode: color-dodge;
+  opacity: 0;
+  transition: opacity 260ms var(--ct-ease);
+}
+.dc-wrap[data-rarity='special'] .dc-foil { opacity: 0.12; }
+.dc-wrap.is-hover .dc-glare { opacity: 1; }
+.dc-wrap.is-hover .dc-sheen { opacity: 0.9; }
+.dc-wrap.is-hover .dc-foil { opacity: 0.08; }
+.dc-wrap[data-rarity='special'].is-hover .dc-foil { opacity: 0.28; }
+
+/* ── States ────────────────────────────────────────────────────────────── */
+.dc-wrap.is-locked .dc-face img { filter: grayscale(1) brightness(0.55); }
+.dc-wrap.is-locked .dc-content { opacity: 0.55; }
+.dc-wrap.is-locked { cursor: not-allowed; }
+
+.dc-hit {
+  position: absolute; inset: 0;
+  clip-path: var(--dc-shape);
+  cursor: pointer;
+  z-index: 2;
+}
+.dc-hit:disabled { cursor: not-allowed; }
+.dc-hit:focus-visible { outline: none; }
+.dc-wrap:has(.dc-hit:focus-visible) .dc-glow { opacity: 0.6; }
+
+.dc-inspect {
+  position: absolute; z-index: 3;
+  right: 9%; top: 9%;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--dc-rule);
+  color: var(--dc-ink);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 200ms var(--ct-ease), background-color 200ms var(--ct-ease), transform 200ms var(--ct-ease);
+}
+.dc-wrap:hover .dc-inspect, .dc-inspect:focus-visible { opacity: 1; }
+.dc-inspect:hover { background: rgba(0, 0, 0, 0.8); transform: scale(1.08); }
+.dc-inspect:focus-visible { outline: 2px solid var(--dc-ink); outline-offset: 2px; }
+@media (hover: none) { .dc-inspect { opacity: 1; } }
+
+.dc-selected-tag {
+  position: absolute; z-index: 3; left: 50%; top: -9px;
+  transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 20px; padding: 0 9px;
+  border-radius: 3px;
+  background: var(--ct-team);
+  color: #fff;
+  font-family: 'Formula1-Bold', sans-serif;
+  font-size: 9.5px; letter-spacing: 0.14em;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--ct-team) 70%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* ── Expanded profile ──────────────────────────────────────────────────── */
+.dc-modal-backdrop {
+  position: fixed; inset: 0; z-index: 60;
+  background: radial-gradient(80% 80% at 30% 40%, rgba(20, 20, 24, 0.75), rgba(0, 0, 0, 0.92));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.dc-modal-spot {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 50%;
+  background: radial-gradient(50% 50% at 50% 50%, color-mix(in srgb, var(--dc-spot, #fff) 18%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.dc-bar { position: relative; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-sheen, .dc-glare, .dc-foil, .dc-shadow { transition: none; }
+}
+
+/* Legend swatches: a tiny card silhouette in each finish. */
+.dc-legend {
+  display: inline-block; width: 11px; height: 15px;
+  clip-path: polygon(15% 0, 85% 0, 100% 10%, 100% 85%, 50% 100%, 0 85%, 0 10%);
+}
+.dc-legend--elite { background: linear-gradient(155deg, #fff4c4, #d8b25e 40%, #7d5a1a 70%, #f2d68a); }
+.dc-legend--worldclass { background: linear-gradient(155deg, #f4f7fb, #6b7380 40%, #1d2128 70%, #b9c0ca); }
+.dc-legend--special { background: conic-gradient(#ff9ad5, #9ab8ff, #8fffe0, #fff19a, #ffb08f, #c99aff, #ff9ad5); }
+.dc-legend--standard { background: linear-gradient(155deg, #ffffff, #a7abb1 45%, #5d6168 75%, #e3e6ea); }
+
+/* ── Legendary: dark platinum with a slow light sweep ─────────────────── */
+.dc-wrap[data-rarity='legendary'] {
+  --dc-metal: linear-gradient(155deg, #ffffff 0%, #d9e2ff 14%, #5b4fbf 32%, #f8f3ff 50%, #2b2370 68%, #e6dcff 84%, #ffffff 100%);
+  --dc-face: radial-gradient(120% 70% at 30% 0%, #2e2a52 0%, #121027 46%, #05040c 100%);
+  --dc-ink: #f6f3ff;
+  --dc-ink-soft: rgba(232, 226, 255, 0.66);
+  --dc-rule: rgba(222, 214, 255, 0.3);
+  --dc-glow: #a99bff;
+  --dc-pattern: repeating-linear-gradient(45deg, rgba(220, 210, 255, 0.06) 0 1px, transparent 1px 10px), repeating-linear-gradient(-45deg, rgba(220, 210, 255, 0.04) 0 1px, transparent 1px 10px);
+}
+.dc-wrap[data-rarity='legendary'] .dc-metal { background-size: 220% 220%; animation: dc-metal-drift 7s ease-in-out infinite alternate; }
+.dc-wrap[data-rarity='legendary'] .dc-face::after {
+  content: ''; position: absolute; inset: -20%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.14) 50%, transparent 58%);
+  transform: translateX(-60%);
+  animation: dc-sweep 5.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  mix-blend-mode: screen;
+}
+@keyframes dc-metal-drift { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+@keyframes dc-sweep { 0%, 55% { transform: translateX(-60%); } 100% { transform: translateX(60%); } }
+
+/* ── Driver of the Week: purple and gold special edition ──────────────── */
+.dc-wrap[data-rarity='dotw'] {
+  --dc-metal: conic-gradient(from calc(var(--mx) * 2.4deg + 200deg) at 50% 50%, #f7d774, #b07cff, #ffe9a8, #6a2bd9, #f2c14e, #c69bff, #f7d774);
+  --dc-face: radial-gradient(110% 70% at 30% 0%, #4a1f86 0%, #24104a 42%, #0c0518 100%);
+  --dc-ink: #fff3c8;
+  --dc-ink-soft: rgba(255, 236, 190, 0.7);
+  --dc-rule: rgba(247, 215, 116, 0.38);
+  --dc-glow: #c08cff;
+  --dc-pattern: radial-gradient(circle at 20% 10%, rgba(247, 215, 116, 0.12), transparent 40%), repeating-linear-gradient(135deg, rgba(247, 215, 116, 0.07) 0 1px, transparent 1px 7px);
+}
+.dc-wrap[data-rarity='dotw'] .dc-foil { opacity: 0.16; }
+.dc-wrap[data-rarity='dotw'].is-hover .dc-foil { opacity: 0.32; }
+.dc-wrap[data-rarity='dotw'] .dc-shadow { background: rgba(60, 10, 120, 0.9); }
+
+.dc-dotw-banner {
+  position: absolute; left: 50%; top: 2.6%;
+  transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 0.6cqw 3cqw;
+  background: linear-gradient(90deg, transparent, rgba(247, 215, 116, 0.22), transparent);
+  white-space: nowrap;
+}
+.dc-dotw-banner span { font-family: 'Formula1-Wide', sans-serif; font-size: max(7px, 3.6cqw); letter-spacing: 0.08em; text-transform: uppercase; color: #f7d774; text-shadow: 0 0 8px rgba(247, 215, 116, 0.5); }
+.dc-dotw-banner em { font-style: normal; font-family: 'Formula1-Bold', sans-serif; font-size: max(7px, 3.2cqw); color: var(--dc-ink-soft); letter-spacing: 0.1em; }
+
+/* Boost chip under the OVR: base rating struck through, then the bonus */
+.dc-boost {
+  display: inline-flex; align-items: baseline; gap: 0.6cqw;
+  padding: 0.3cqw 1.2cqw;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #f7d774, #e0a93a);
+  color: #2a1250;
+  font-family: 'Formula1-Bold', sans-serif;
+  font-size: max(8px, 4.2cqw);
+  line-height: 1.1;
+  box-shadow: 0 0 10px rgba(247, 215, 116, 0.45);
+}
+.dc-boost-base { text-decoration: line-through; opacity: 0.6; font-size: 0.85em; }
+.dc-fee-label { font-family: 'Formula1-Regular', sans-serif; font-size: 0.7em; color: var(--dc-ink-soft); text-transform: uppercase; letter-spacing: 0.08em; }
+
+.dc-badge {
+  position: absolute; z-index: 3; left: 50%; bottom: -10px;
+  transform: translateX(-50%);
+  height: 20px; padding: 0 9px;
+  display: inline-flex; align-items: center;
+  border-radius: 3px;
+  font-family: 'Formula1-Bold', sans-serif; font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase;
+  white-space: nowrap;
+  background: #1b1c1f; color: #c9c9ce;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.8);
+}
+.dc-badge.is-pos { background: #0f2a20; color: #5ee0a6; border-color: rgba(94, 224, 166, 0.35); }
+.dc-badge.is-mid { background: #2b2210; color: #f0c25a; border-color: rgba(240, 194, 90, 0.35); }
+.dc-badge.is-neg { background: #2c1214; color: #ff7b7b; border-color: rgba(255, 123, 123, 0.35); }
+
+/* Legend swatches for the new finishes */
+.dc-legend--legendary { background: linear-gradient(155deg, #ffffff, #5b4fbf 40%, #2b2370 70%, #e6dcff); }
+.dc-legend--dotw { background: conic-gradient(#f7d774, #b07cff, #ffe9a8, #6a2bd9, #f7d774); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-wrap[data-rarity='legendary'] .dc-metal, .dc-wrap[data-rarity='legendary'] .dc-face::after { animation: none; }
+}

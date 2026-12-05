@@ -32,12 +32,16 @@ import {
   dirtyAirPenalty,
   getOvertakingDifficulty,
   gaussian,
+  attackSkill,
+  defendSkill,
+  withAiAggression,
   DRY_COMPOUNDS,
   PIT_LOSS_BASE,
   SC_PIT_FACTOR,
   VSC_PIT_FACTOR,
 } from "./paceModel.js";
 import { parseCustomPitLaps, sanitizeCustomPitLaps } from "../utils/strategyModel.js";
+import { raceIntelActive, decideAiRace } from "./ai/raceIntelligence.js";
 
 // ─── Utility ──────────────────────────────────────────────────────────────────
 
@@ -110,8 +114,10 @@ function positionsOf(cars) {
  * @param {object} [playerSelectedStrategies={}]  Player driver name → strategy id
  * @param {object} [weekendContext=null]   Pre-calculated performance context
  * @param {string} [selectedObjective]     Player's race objective id
- * @param {object} [options]               { seed, sprint } — the same seed replays the same race;
- *                                         sprint: short race, no mandatory stop
+ * @param {object} [options]               { seed, sprint, mlTeams } — the same seed replays the same race;
+ *                                         sprint: short race, no mandatory stop;
+ *                                         mlTeams: Set of team names whose AI uses the race-intelligence
+ *                                         models (evaluation only; default: every AI team)
  * @returns {{ finishers: Array, replayData: object }}
  */
 export function simulateRaceEvent(
@@ -134,6 +140,7 @@ export function simulateRaceEvent(
   const isWet = decideRaceWeather(track, weekendContext, rules, rng);
   const difficulty = getOvertakingDifficulty(track);
   const { scRange, vscRange } = rollNeutralisations(laps, rules, rng);
+  const useML = raceIntelActive(state) && !options.sprint; // sprints have no mandatory stop
 
   // ── Build the field ───────────────────────────────────────────────────────
   const cars = teams.flatMap((team) =>
@@ -154,7 +161,7 @@ export function simulateRaceEvent(
       let profile = buildPaceProfile({ team, driver, track, isWet, weekendContext, appState: state });
       if (!isPlayer && rules.aiAggression) {
         // Season setting: aggressive AI races harder (better attacks and defence) but errs more
-        profile = { ...profile, racecraft: profile.racecraft + rules.aiRacecraftDelta, mistakeChance: profile.mistakeChance * rules.aiMistakeMult };
+        profile = withAiAggression(profile, rules);
       }
       // Sprints are flat-out on one set: no mandatory stop, pick the tyre that lasts the distance
       const plan = options.sprint
@@ -208,6 +215,7 @@ export function simulateRaceEvent(
         scStop: false,
         incident: 0,
         narrative: profile.narrative,
+        mlCalls: [],
       };
     })
   );
@@ -256,9 +264,9 @@ export function simulateRaceEvent(
     const lapsLeft = laps - lap;
 
     // 1. Each car's intended lap (pace, tyres, fuel, noise, mistakes, pit)
-    order.forEach((c) => {
+    order.forEach((c, i) => {
       const life = tyreLife(c.profile, c.compound);
-      const planned = c.pitLaps[0] === lap;
+      let planned = c.pitLaps[0] === lap;
       const forced = c.tyreAge > life * 1.25 && lapsLeft > 3;
       // Under a safety car, stops are cheap: take them if one is due soon
       const nextPlanned = c.pitLaps[0];
@@ -266,7 +274,36 @@ export function simulateRaceEvent(
         (nextPlanned && nextPlanned - lap <= 10) ||
         (!nextPlanned && c.tyreAge > life * 0.6 && lapsLeft > 8)
       );
-      c.pitting = (planned || forced || scOpportunity) && lapsLeft > 1;
+      // AI cars: the race-intelligence models can bring a stop forward
+      // (undercut, cover, safety car) or hold a planned one for an overcut.
+      let mlPit = false;
+      if (useML && !c.isPlayer && !isWet && lapsLeft > 2 && (!options.mlTeams || options.mlTeams.has(c.team.name))) {
+        const ahead = order[i - 1] || null;
+        const behind = order[i + 1] || null;
+        const lifeOf = (x) => tyreLife(x.profile, x.compound);
+        const lapOf = (x) => expectedLapTime(x.profile, { compound: x.compound, tyreAge: x.tyreAge, lap, totalLaps: laps });
+        const myLap = lapOf(c);
+        const d = decideAiRace({
+          tyreAge: c.tyreAge, life, compound: c.compound, usedCompounds: c.usedCompounds,
+          position: i + 1, field: order.length,
+          nextStopIn: c.pitLaps.length ? c.pitLaps[0] - lap : null,
+          stopsAfter: Math.max(0, c.pitLaps.length - 1),
+          gapAhead: ahead ? c.cum - ahead.cum : null,
+          gapBehind: behind ? behind.cum - c.cum : null,
+          ahead: ahead ? { tyreAge: ahead.tyreAge, life: lifeOf(ahead), compound: ahead.compound, usedCompounds: ahead.usedCompounds, pitting: false, justPitted: ahead.lastPit?.lap === lap - 1, profile: ahead.profile, paceDelta: lapOf(ahead) - myLap } : null,
+          behind: behind ? { tyreAge: behind.tyreAge, life: lifeOf(behind), compound: behind.compound, justPitted: behind.lastPit?.lap === lap - 1, profile: behind.profile, paceDelta: lapOf(behind) - myLap } : null,
+          profile: c.profile,
+        }, { lap, totalLaps: laps, sc, vsc, isWet, difficulty, trackTemp: track.trackTemp ?? 35 });
+        if (d?.pit && ["undercut", "cover", "safety-car", "rule", "worn"].includes(d.kind) && c.tyreAge >= 4) {
+          mlPit = true;
+          c.mlCalls.push({ lap, kind: d.kind });
+        } else if (d?.kind === "overcut" && planned && c.tyreAge < life * 0.9 && c.pitLaps[0] < laps - 4) {
+          planned = false; // stay out one more lap and push on the clear track
+          c.pitLaps[0] += 1;
+          c.mlCalls.push({ lap, kind: "overcut" });
+        }
+      }
+      c.pitting = (planned || forced || scOpportunity || mlPit) && lapsLeft > 1;
 
       let t = expectedLapTime(c.profile, { compound: c.compound, tyreAge: c.tyreAge, lap, totalLaps: laps }) + c.stratPace;
       c.expT = t; // underlying pace this lap, before noise — what decides a pass
@@ -305,8 +342,8 @@ export function simulateRaceEvent(
           if (c.newCum >= a.newCum + 0.2) break;
           const p = overtakeChance({
             paceAdvantage: a.expT - c.expT,
-            attackerRacecraft: c.profile.racecraft,
-            defenderRacecraft: a.profile.racecraft,
+            attackerRacecraft: attackSkill(c.profile),
+            defenderRacecraft: defendSkill(a.profile),
             difficulty: lap === 1 ? difficulty * 0.6 : difficulty,
             drs: lap > 2 && (c.startCum - a.startCum) < 1.0,
             tyreAgeDelta: a.tyreAge - c.tyreAge,
@@ -447,6 +484,7 @@ export function simulateRaceEvent(
         tyreCompound: c.compound,
         overtakes: c.overtakes,
         mistakes: c.mistakes,
+        strategyCalls: c.mlCalls,
         explanation,
       };
     });

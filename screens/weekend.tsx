@@ -9,6 +9,9 @@ import { simulateRaceEvent } from "../game/raceSimulator.js";
 import { RaceControl, liveRaceRound } from "./RaceControl.tsx";
 import { updateStandings } from "../game/standings.js";
 import { recordRaceHistory, recordSprintHistory, SPRINT_POINTS } from "../game/raceHistory.js";
+import { processDriverOfTheWeek } from "../game/driverOfTheWeek.js";
+import { processRaceDevelopment } from "../game/driverDevelopment.js";
+import { logDevelopmentEntries } from "../lib/developmentLog.js";
 import { state } from "../state.js";
 import { ensureTeamState, gainTeamXP, gainTeamCarXP, getActiveDrivers } from "../utils/teamState.js";
 import { applyRoundCarDevelopmentAll } from "../utils/carDevelopment.js";
@@ -42,6 +45,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { SlideUp, PageTransition } from '../components/ui/motion.tsx';
 import { PreRaceBriefingModal } from "../components/ui/PreRaceBriefingModal.tsx";
 import { DetailedRaceReport } from "../components/ui/DetailedRaceReport.tsx";
+import { DriverOfTheWeekReveal } from "../components/cards/DriverOfTheWeekReveal.tsx";
 import { WeekendHeader, type WeekendView } from "../components/weekend/WeekendHeader.tsx";
 import { OverviewBoard } from "../components/weekend/OverviewBoard.tsx";
 import { SetupConsole } from "../components/weekend/SetupConsole.tsx";
@@ -183,7 +187,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
 
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState(initialFlashMessage);
-  const [resultsData, setResultsData] = useState<{ metric: string, res: any[], grid: any[] | null, replayData?: any, objectiveId?: string, track?: any } | null>(null);
+  const [resultsData, setResultsData] = useState<{ metric: string, res: any[], grid: any[] | null, replayData?: any, objectiveId?: string, track?: any, award?: any } | null>(null);
   const [raceIsWet, setRaceIsWet] = useState<boolean | null>(
     weekendProgress?.isWet !== undefined ? weekendProgress.isWet : (raceWeekend?.weather.isWet ?? null)
   );
@@ -247,7 +251,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
       try {
         gainTeamCarXP(s.team!, 5);
         refreshPlayerSetupInContext(weekendProgress?.weekendContext, round, s);
-        setResultsData({ metric: 'bestLap', res: simulatePractice(teams, round!, weekendProgress?.weekendContext), grid: null });
+        setResultsData({ metric: 'bestLap', res: simulatePractice(teams, round!, weekendProgress?.weekendContext, state), grid: null });
         if (weekendProgress) weekendProgress.practiceComplete = true;
         setPracticeRun(true);
         setView('results');
@@ -383,6 +387,10 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
           s.standings = updateStandings(finishers, s.standings);
           updateBestFinishes(finishers);
           recordRaceHistory(round!.round, round!.name, round!.circuit, finishers, s.standings, state, replayData, weekendProgress?.grid);
+          const devResult = processRaceDevelopment(state, s.raceHistory[s.raceHistory.length - 1], finishers);
+          if (devResult.processed) logDevelopmentEntries(state, devResult.entries);
+          // Driver of the Week: scored while season.round is still this round
+          const dotwAward = processDriverOfTheWeek(state, s.raceHistory[s.raceHistory.length - 1]);
 
           if (weekendProgress) {
             weekendProgress.raceComplete = true;
@@ -391,7 +399,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
           applyRoundCarDevelopmentAll(state);
           s.season.round += 1;
           
-          setResultsData({ metric: 'time', res: finishers, grid: weekendProgress?.grid || null, replayData, objectiveId, track: round });
+          setResultsData({ metric: 'time', res: finishers, grid: weekendProgress?.grid || null, replayData, objectiveId, track: round, award: dotwAward });
           setView('results');
           
           const historyRecord = s.raceHistory[s.raceHistory.length - 1];
@@ -421,6 +429,9 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
       s.standings = updateStandings(res, s.standings);
       updateBestFinishes(res);
       recordRaceHistory(round!.round, round!.name, round!.circuit, res, s.standings, state, replayData, weekendProgress?.grid);
+      const devResult = processRaceDevelopment(state, s.raceHistory[s.raceHistory.length - 1], res);
+      if (devResult.processed) logDevelopmentEntries(state, devResult.entries);
+      const dotwAward = processDriverOfTheWeek(state, s.raceHistory[s.raceHistory.length - 1]);
 
       const historyRecord = s.raceHistory[s.raceHistory.length - 1];
 
@@ -433,7 +444,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
       applyRoundCarDevelopmentAll(state);
       s.season.round += 1;
       
-      setResultsData({ metric: 'time', res, grid: weekendProgress?.grid || null, replayData, objectiveId: objId, track: round });
+      setResultsData({ metric: 'time', res, grid: weekendProgress?.grid || null, replayData, objectiveId: objId, track: round, award: dotwAward });
       setView('results');
       validateFinalClassification(finalClassification, standingsBefore, s.standings, historyRecord);
 
@@ -452,7 +463,14 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     const isRace = metric === "time";
 
     if (isRace) {
-      return <DetailedRaceReport results={res} grid={grid} objectiveId={objectiveId || 'points'} state={state} track={resultTrack || round} replayData={replayData} />;
+      const award = resultsData.award;
+      const nextRoundName = award && award.appliesTo?.season === award.season ? activeCalendar[award.appliesTo.round - 1]?.name ?? null : null;
+      return (
+        <>
+          <DriverOfTheWeekReveal award={award ?? null} appState={state} nextRoundName={nextRoundName} />
+          <DetailedRaceReport results={res} grid={grid} objectiveId={objectiveId || 'points'} state={state} track={resultTrack || round} replayData={replayData} />
+        </>
+      );
     }
 
     return (

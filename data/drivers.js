@@ -3,13 +3,13 @@ import { Driver } from "../game/driver.js";
 const OPEN_F1_DRIVERS_ENDPOINT = "https://api.openf1.org/v1/drivers?session_key=latest";
 
 const STATIC_DRIVER_NUMBERS = {
-  "Max Verstappen": 1,
+  "Max Verstappen": 3,
   "Sergio Perez": 11,
   "Charles Leclerc": 16,
   "Carlos Sainz": 55,
   "Lewis Hamilton": 44,
   "George Russell": 63,
-  "Lando Norris": 4,
+  "Lando Norris": 1,
   "Oscar Piastri": 81,
   "Fernando Alonso": 14,
   "Lance Stroll": 18,

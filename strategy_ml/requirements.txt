@@ -1,0 +1,6 @@
+# Race-intelligence training only (not needed to play the game)
+fastf1>=3.4
+pandas>=2.0
+numpy>=1.24
+scikit-learn>=1.3
+kagglehub>=0.3     # results set for train_results.py

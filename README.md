@@ -160,6 +160,28 @@ Everything on this screen reads the live race engine (`game/LiveRaceEngine.js`);
 - **Forecast-driven objectives** (`utils/raceForecast.js`, `utils/raceObjectives.js`) — each Grand Prix is simulated 300 times from every car's pace on that circuit, rain odds, overtaking difficulty, tyre wear and reliability. Targets are pitched from those odds, and each explanation cites the numbers behind it.
 - **Setup network** (`game/setup/`, `scripts/train-setup-model.mjs`) — a 3-member MLP ensemble (19→24→16→1) trained on 24,000 generated samples. On 8 held-out circuits (MAE 0.0245) it cuts setup loss from 0.180 to 0.094 before practice and to 0.033 after practice runs refine it.
 
+### Race intelligence (ML) and driver development
+- **Race intelligence** (`game/ai/raceIntelligence.js`, `strategy_ml/race_intel/`) — AI teams' pit calls, undercut/overcut detection, pace and ERS modes and wet-tyre calls come from models trained on real 2023–2024 race data (46 races, 51k laps): per-compound degradation regressions plus logistic models for pit stops (held-out AUC 0.85), overtakes (0.84), undercuts (0.75) and weather tyre changes. Models are exported as JSON and run in-process in a few microseconds; every call is explained by its largest feature contributions and carries a confidence. Rulebook calls (second compound owed, worn-out tyres) stay rule-based. On the pit wall, *Pit strategy → Race intelligence* shows the model's read of your car.
+  - *Fallback:* optional Python service → bundled model (`data/raceIntelModel.js`) → the original rule-based AI. Switch it off per career with *AI strategy → Classic rules* in season setup.
+  - *Evaluation* (`npm run eval:race-intel`, `npm run eval:race-intel:live`): paired races, half the AI teams on the models. Results are on par with the rule-based AI (quick sim +0.01 ± 0.02 places/car, live engine +0.07 ± 0.05), with no rule breaches. The gain is realism and explainability, not lap time.
+- **Driver development** (`game/driverDevelopment.js`) — OVR is a weighted mix of race pace, qualifying, tyre management, racecraft, consistency, wet, overtaking and defending. After each race every driver is graded against what their car should achieve (grid vs finish, teammate, overtakes, defence, mistakes, DNF blame); good weekends add experience, confidence and small rating gains scaled by age, potential headroom and work ethic. Gains are capped per season (1.5 OVR from racing, 1.2 from training), each race counts once, and everything is deterministic. Confidence nudges pace and mistake rates in the simulation.
+  - *Grading and learning from real results:* each race is graded against models fitted on 1990–2022 Grand Prix results (Kaggle `rprkh15/f1-race-and-qualifying-data`, 1,069 races): where a car of that rank should qualify (held-out MAE 2.0 places) and finish (2.5 places, or 2.3 given the grid slot), with scores in units of the real-world spread. A learning curve fitted on teammate qualifying gaps (within driver, 1990–2022) shows drivers find about 0.5% of lap time over their first ~60 starts, half of it in the first five; debutants therefore develop up to 1.5× faster, and they keep learning even through poor races.
+- **Training programmes** — on *My drivers → Development*, pay for a focused programme (pace, qualifying, tyres, racecraft, overtaking, defending, consistency, wet) at light, standard or intensive load; gains arrive over the following race weekends. The panel also shows the rating graph, recent race grades and what limits growth.
+
+#### Retraining the race models
+```bash
+cd strategy_ml
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+# Data: OpenF1 (public, no login)…
+python -m race_intel.collect_openf1 --years 2023 2024
+# …or FastF1, which now needs your own F1TV login first: python -m fastf1 auth f1tv
+python -m race_intel.collect --years 2023 2024
+python -m race_intel.train          # strategy models → models/race_intel_model.json and ../data/raceIntelModel.js
+python -m race_intel.train_results  # results models from the Kaggle 1950–2022 set (downloads via kagglehub)
+python -m race_intel.serve --port 8765   # optional live service; set VITE_RACE_INTEL_URL
+```
+
 ### Race weekends
 - **Practice** (`game/practice.js`) — test runs to dial in balance, tyre wear and grip.
 - **Qualifying** (`game/qualifying.js`) — Q1 → Q2 → Q3 knockout, on the same pace model as the race (low fuel, fresh softs, the driver's one-lap skill).
@@ -265,6 +287,8 @@ The dev server runs at `http://localhost:5173`. In development you can open a sc
 | `npm run train:setup` | Retrain the setup network |
 | `npm run train:strategy` | Retrain the pit-strategy model |
 | `npm run eval:strategy` | Run the end-to-end strategy evaluation |
+| `npm run eval:race-intel` | Paired quick-sim A/B: race-intelligence AI vs rule-based AI |
+| `npm run eval:race-intel:live` | The same A/B in the live pit-wall engine |
 
 ### Environment variables
 
@@ -272,6 +296,7 @@ The dev server runs at `http://localhost:5173`. In development you can open a sc
 |---|---|---|
 | `VITE_SUPABASE_URL` | No | Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | No | Supabase public anon key |
+| `VITE_RACE_INTEL_URL` | No | Optional race-intelligence service (e.g. `http://127.0.0.1:8765`). Without it the bundled model is used |
 
 Without Supabase credentials the game runs entirely in the browser with local saves.
 
@@ -279,6 +304,7 @@ Without Supabase credentials the game runs entirely in the browser with local sa
 1. In your Supabase project, open the **SQL Editor**.
 2. Run `supabase/schema.sql` to create the tables and RLS policies.
 3. Run `supabase/save_patch.sql` for later schema changes.
+4. Optional: run `supabase/driver_development.sql` to log driver development per race (`driver_development_log`). The game works without it; the save itself already carries all development data.
 
 Tables: `profiles`, `user_game_state`, `race_results`, `teams` and `drivers`.
 

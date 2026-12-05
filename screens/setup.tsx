@@ -7,8 +7,9 @@ import { renderDashboard } from "./dashboard.tsx";
 import { syncGame } from "../lib/supabaseApi.js";
 import { getRoundRaceDay } from "../utils/seasonTimeline.js";
 import { renderToAppRoot } from "../utils/reactRoot.tsx";
-import { HUB, glassCard, btn, btnClass, pageTitle, pageSubtitle } from "../components/HubLayout.tsx";
+import { HUB } from "../components/HubLayout.tsx";
 import { SeasonSetup } from "../components/ui/SeasonSetup.tsx";
+import { CreateTeamView, type DriverLike } from "../components/setup/CreateTeamView.tsx";
 
 const teamTiers = [
   {
@@ -42,12 +43,31 @@ const engineProviders = [
   { id: "custom", name: "Custom", perk: "-5% reliability", price: 0, tradeoff: "High risk: zero cost, but high DNF chance.", effects: { reliability: -5, performance: -0.6, retirementModifier: 0.004 } },
 ];
 
+const budgetOptions = [
+  { value: 150, label: "Low" },
+  { value: 300, label: "Medium" },
+  { value: 500, label: "High" },
+  { value: 800, label: "Billionaire" },
+];
+
+const teamColourOptions = [
+  { name: "Racing Red", hex: "#E10600" },
+  { name: "Papaya", hex: "#FF8000" },
+  { name: "Petrol Teal", hex: "#00A19B" },
+  { name: "Azure", hex: "#2F6FEB" },
+  { name: "Racing Green", hex: "#1F8A5B" },
+  { name: "Gold", hex: "#C9A54A" },
+  { name: "Silver", hex: "#AEB3B9" },
+  { name: "Violet", hex: "#7C5CFF" },
+];
+
 export function renderSetup(root: HTMLElement) {
   const SetupPage = () => {
     const availableDrivers = drivers.filter(d => d.startupEligible).sort((a, b) => b.market - a.market || a.signingFee - b.signingFee);
 
     const [teamName, setTeamName] = useState('');
     const [budget, setBudget] = useState(300);
+    const [teamColour, setTeamColour] = useState(teamColourOptions[0].hex);
     const [selectedTier, setSelectedTier] = useState(teamTiers[2]);
     const [selectedEngine, setSelectedEngine] = useState(engineProviders[5]);
     const [selectedDriverNames, setSelectedDriverNames] = useState<string[]>([]);
@@ -96,6 +116,7 @@ export function renderSetup(root: HTMLElement) {
 
         const team = new Team(teamName.trim(), remainingBudget, selectedTier.ovr + (selectedEngine.effects.performance || 0));
         team.powerUnit = selectedEngine.name;
+        team.color = teamColour;
         team.specs = {
           ...selectedTier.specs,
           aero: selectedTier.specs.aero + (selectedEngine.effects.aero || 0),
@@ -122,6 +143,8 @@ export function renderSetup(root: HTMLElement) {
         state.bestFinishes = {};
         state.signedSponsors = {};
         state.notifications = [];
+        // A new team starts with no Driver of the Week history or active boosts
+        state.driverAwards = { v: 1, history: [], boosts: [] };
 
         await syncGame();
         renderDashboard(root);
@@ -130,9 +153,6 @@ export function renderSetup(root: HTMLElement) {
         setLoading(false);
       }
     };
-
-    const inputStyle = { width: '100%', height: '40px', background: HUB.raised, border: `1px solid ${HUB.borderMid}`, padding: '0 12px', borderRadius: '8px', color: HUB.textPrimary, outline: 'none', fontFamily: HUB.fontRegular, boxSizing: 'border-box' as const };
-    const labelStyle = { fontSize: '12px', fontWeight: 400, fontFamily: HUB.fontRegular, color: HUB.textMuted, margin: '0 0 8px', display: 'block' as const };
 
     if (setupStep === 'season') {
       return (
@@ -145,131 +165,18 @@ export function renderSetup(root: HTMLElement) {
     }
 
     return (
-      <div style={{ backgroundColor: HUB.bg, color: HUB.textPrimary, minHeight: 'calc(100*var(--vh))', fontFamily: HUB.fontRegular, position: 'relative', overflowY: 'auto', padding: '48px 24px' }}>
-         <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '32px' }}>
-           
-           <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-              <div>
-                {pageTitle('Create your team')}
-                {pageSubtitle('Choose your identity, team tier, power unit strategy, and two launch drivers.')}
-              </div>
-
-              <div style={{ ...glassCard(), display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                 <div>
-                   <label style={labelStyle}>Team name</label>
-                   <input type="text" value={teamName} onChange={e => setTeamName(e.target.value)} placeholder="e.g. Apex Racing" style={inputStyle} />
-                 </div>
-                 <div>
-                   <label style={labelStyle}>Starting budget</label>
-                   <select value={budget} onChange={e => setBudget(Number(e.target.value))} style={inputStyle}>
-                     <option value="150">Low ($150M)</option>
-                     <option value="300">Medium ($300M)</option>
-                     <option value="500">High ($500M)</option>
-                     <option value="800">Billionaire ($800M)</option>
-                   </select>
-                 </div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <h3 style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, margin: 0 }}>Team tier</h3>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px' }}>
-                  {teamTiers.map(tier => (
-                    <button key={tier.id} onClick={() => setSelectedTier(tier)} style={{ ...glassCard({ padding: '24px' }), background: selectedTier.id === tier.id ? HUB.accentSoft : HUB.surface, border: `1px solid ${selectedTier.id === tier.id ? HUB.accent : HUB.border}`, textAlign: 'left', cursor: 'pointer', transition: `background-color 150ms ${HUB.ease}, border-color 150ms ${HUB.ease}` }}>
-                       <p style={{ fontSize: '12px', fontWeight: 400, fontFamily: HUB.fontRegular, color: HUB.textFaint, margin: '0 0 4px' }}>2026 baseline</p>
-                       <h4 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, margin: '0 0 8px', color: HUB.textPrimary }}>{tier.name}</h4>
-                       <p style={{ fontSize: '12px', color: HUB.textMuted, margin: '0 0 12px' }}>{tier.tagline}</p>
-                       <div style={{ display: 'inline-block', padding: '4px 12px', borderRadius: '6px', background: HUB.raised, border: `1px solid ${HUB.border}`, fontSize: '12px', fontWeight: 400, fontFamily: HUB.fontMono, fontVariantNumeric: 'tabular-nums' }}>OVR {tier.ovr}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <h3 style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, margin: 0 }}>Power unit supplier</h3>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                  {engineProviders.map(engine => (
-                    <button key={engine.id} onClick={() => setSelectedEngine(engine)} style={{ ...glassCard({ padding: '16px' }), background: selectedEngine.id === engine.id ? HUB.accentSoft : HUB.surface, border: `1px solid ${selectedEngine.id === engine.id ? HUB.accent : HUB.border}`, textAlign: 'left', cursor: 'pointer', transition: `background-color 150ms ${HUB.ease}, border-color 150ms ${HUB.ease}` }}>
-                       <p style={{ fontSize: '12px', fontWeight: 400, fontFamily: HUB.fontRegular, color: HUB.textFaint, margin: '0 0 4px' }}>Supplier</p>
-                       <h4 style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, margin: '0 0 4px', color: HUB.textPrimary }}>{engine.name}</h4>
-                       <p style={{ fontSize: '12px', color: HUB.textMuted, margin: '0 0 12px' }}>{engine.perk}</p>
-                       <div style={{ display: 'inline-block', padding: '4px 12px', borderRadius: '6px', background: HUB.raised, border: `1px solid ${HUB.border}`, fontSize: '12px', fontWeight: 400, fontFamily: HUB.fontMono, fontVariantNumeric: 'tabular-nums' }}>{engine.price === 0 ? 'Free' : `$${engine.price}M`}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <h3 style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, margin: 0 }}>Drivers ({selectedDriverNames.length}/2)</h3>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', maxHeight: '500px', overflowY: 'auto', paddingRight: '12px' }}>
-                  {availableDrivers.map(d => {
-                    const isSelected = selectedDriverNames.includes(d.name);
-                    const isDisabled = !isSelected && selectedDriverNames.length >= 2;
-                    return (
-                      <button key={d.name} onClick={() => toggleDriver(d.name)} disabled={isDisabled} style={{ ...glassCard({ padding: '12px' }), display: 'flex', alignItems: 'center', gap: '12px', background: isSelected ? HUB.accentSoft : HUB.surface, border: `1px solid ${isSelected ? HUB.accent : HUB.border}`, textAlign: 'left', cursor: isDisabled ? 'not-allowed' : 'pointer', opacity: isDisabled ? 0.5 : 1, transition: `background-color 150ms ${HUB.ease}, border-color 150ms ${HUB.ease}` }}>
-                        <img src={getDriverHeadshotUrl(d)} alt={d.name} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', border: `1px solid ${HUB.border}` }} loading="lazy" />
-                        <div>
-                          <p style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, margin: '0 0 4px', color: HUB.textPrimary }}>{d.name}</p>
-                          <p style={{ fontSize: '11px', color: HUB.textMuted, margin: 0 }}>{d.roleLabel} • Fee ${d.signingFee}M</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-           </div>
-
-           <div>
-              <div style={{ position: 'sticky', top: '48px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                <div style={glassCard()}>
-                   <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, margin: '0 0 16px', color: HUB.textPrimary, borderBottom: `1px solid ${HUB.border}`, paddingBottom: '12px' }}>Team summary</h3>
-                   
-                   <div style={{ marginBottom: '16px' }}>
-                     <p style={labelStyle}>Tier: {selectedTier.name}</p>
-                     <p style={{ fontSize: '13px', color: HUB.textMuted, margin: 0, lineHeight: 1.5 }}>{selectedTier.why}</p>
-                   </div>
-                   
-                   <div style={{ marginBottom: '16px' }}>
-                     <p style={labelStyle}>Engine: {selectedEngine.name}</p>
-                     <p style={{ fontSize: '13px', color: HUB.textMuted, margin: 0, lineHeight: 1.5 }}>{selectedEngine.tradeoff}</p>
-                   </div>
-                   
-                   <div style={{ borderTop: `1px solid ${HUB.border}`, paddingTop: '16px', marginBottom: '24px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                         <span style={{ fontSize: '13px', color: HUB.textMuted }}>Starting budget</span>
-                         <span style={{ fontSize: '13px', color: HUB.textPrimary, fontFamily: HUB.fontMono, fontVariantNumeric: 'tabular-nums' }}>${budget}M</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                         <span style={{ fontSize: '13px', color: HUB.textMuted }}>Engine cost</span>
-                         <span style={{ fontSize: '13px', color: HUB.negative, fontFamily: HUB.fontMono, fontVariantNumeric: 'tabular-nums' }}>-${selectedEngine.price}M</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-                         <span style={{ fontSize: '13px', color: HUB.textMuted }}>Driver fees</span>
-                         <span style={{ fontSize: '13px', color: HUB.negative, fontFamily: HUB.fontMono, fontVariantNumeric: 'tabular-nums' }}>-${totalSigningFees}M</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${HUB.border}`, paddingTop: '12px' }}>
-                         <span style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Remaining budget</span>
-                         <span style={{ fontSize: '16px', fontWeight: 400, color: remainingBudget >= 0 ? HUB.positive : HUB.negative, fontFamily: HUB.fontMono, fontVariantNumeric: 'tabular-nums' }}>${remainingBudget}M</span>
-                      </div>
-                   </div>
-
-                   {errorMsg && <div style={{ padding: '12px', background: HUB.raised, border: '1px solid rgba(229,72,77,0.4)', borderRadius: '8px', color: HUB.textPrimary, fontSize: '13px', marginBottom: '16px' }}>{errorMsg}</div>}
-
-                   <button onClick={handleNext} disabled={!canSubmit || loading} className={btnClass('primary')} style={btn('primary', 'lg', { width: '100%' })}>
-                     {loading ? 'Processing…' : 'Next: season setup'}
-                   </button>
-                </div>
-              </div>
-           </div>
-
-         </div>
-      </div>
+      <CreateTeamView
+        teamName={teamName} onTeamName={setTeamName}
+        budget={budget} budgetOptions={budgetOptions} onBudget={setBudget}
+        teamColour={teamColour} colourOptions={teamColourOptions} onTeamColour={setTeamColour}
+        tiers={teamTiers} selectedTier={selectedTier} onTier={setSelectedTier}
+        engines={engineProviders} selectedEngine={selectedEngine} onEngine={e => setSelectedEngine(engineProviders.find(x => x.id === e.id) ?? engineProviders[5])}
+        // Driver is a JS class, so TS can't see its fields; the view reads them structurally.
+        drivers={availableDrivers as unknown as DriverLike[]} selectedDriverNames={selectedDriverNames} selectedDrivers={selectedDrivers as unknown as DriverLike[]} onToggleDriver={toggleDriver}
+        headshotFor={getDriverHeadshotUrl}
+        totalSigningFees={totalSigningFees} remainingBudget={remainingBudget}
+        canSubmit={canSubmit} loading={loading} errorMsg={errorMsg} onNext={handleNext}
+      />
     );
   };
 

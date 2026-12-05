@@ -5,6 +5,8 @@ import { X, Star, Telescope, MessageCircle, Heart, FileSignature, Banknote, Chec
 import { btn, btnClass, iconBtn } from '../HubLayout.tsx';
 import { useDialogFocus } from '../useDialogFocus.ts';
 import { getDriverHeadshotUrl } from '../../data/drivers.js';
+import { DriverCard } from '../cards/DriverCard.tsx';
+import { cardModel } from '../cards/driverCardModel.ts';
 import { getDriverNationality } from '../../utils/driverProfileModel.js';
 import { signProspect, signingFee, juniorSalary } from '../../game/academyEngine.js';
 import {
@@ -98,7 +100,13 @@ export function DriverProfile({ state, name, onClose, onChanged, onCompare, shor
     return (
       <>
         <div className="mk-pro-head">
-          <Avatar driver={d} size={64} />
+          <div className="mk-pro-card">
+            <DriverCard
+              model={cardModel(d, { appState: state, scout: own ? null : sv, teamName: own ? state.team?.name : contracted ? l.team.name : null, teamColor: own ? state.team?.color : null, fee: null })}
+              headshot={getDriverHeadshotUrl(d)}
+              maxTilt={10}
+            />
+          </div>
           <div className="mk-pro-id">
             <p className="mk-kicker">{own ? 'Your driver' : contracted ? `${l.team.name} · ${l.role === 'race' ? 'race driver' : 'reserve'}` : isF2 ? 'F2 prospect' : 'Free agent'}</p>
             <h3 id="mk-pro-title">{d.name}</h3>

@@ -6,6 +6,7 @@ import {
 } from '../../utils/raceControlModel.js';
 import { ERS_DELTA } from '../../game/paceModel.js';
 import { TyreBadge } from './RaceParts.tsx';
+import { getRaceIntelStatus } from '../../game/ai/raceIntelligence.js';
 
 const PACE = ['Attack', 'Push', 'Balanced', 'Conserve', 'Defend'];
 const FUEL = ['Rich', 'Standard', 'Lean'];
@@ -318,6 +319,8 @@ function StrategyTab({ engine, car, b, send, active, onSchedule }: any) {
         </div>
       )}
 
+      {active && <RaceIntelCard engine={engine} car={car} />}
+
       {sm && active && (
         <div className="rc-model">
           <h3>Strategy model<em>{sm.agreesWithPlanner ? 'Agrees with the planner' : `Beats the planner by ${sm.gainVsPlanner.toFixed(1)} places`}</em></h3>
@@ -332,6 +335,51 @@ function StrategyTab({ engine, car, b, send, active, onSchedule }: any) {
     </>
   );
 }
+
+const CALL_TEXT: Record<string, string> = {
+  model: 'Box: teams in this spot usually stop now', 'safety-car': 'Box: cheap stop under the safety car',
+  undercut: 'Box: undercut on', cover: 'Box: cover the undercut from behind', overcut: 'Stay out: overcut',
+  rule: 'Box: second compound still owed', worn: 'Box: tyres past the cliff', weather: 'Box: wrong tyre for the conditions',
+};
+const pct = (p?: number) => (p == null ? '–' : `${Math.round(p * 100)}%`);
+
+/** What the race-intelligence models would do with this car (advice only: you still make the call). */
+function RaceIntelCard({ engine, car }: any) {
+  const advice = typeof engine.mlAdvice === 'function' ? engine.mlAdvice(car.id) : null;
+  const status = getRaceIntelStatus();
+  if (!advice) return null;
+  const v = advice.view;
+  const call = advice.pit ? (CALL_TEXT[advice.kind] || 'Box this lap') : advice.kind === 'overcut' ? CALL_TEXT.overcut : 'Stay out';
+  const target = advice.kind === 'undercut' && v.ahead ? ` ${lastName(v.ahead.name)}` : '';
+  const conf = advice.confidence ?? advice.odds?.pit?.confidence;
+  const rows = [
+    { k: 'Pit this lap', o: advice.odds?.pit },
+    { k: v.ahead ? `Undercut ${lastName(v.ahead.name)}` : 'Undercut', o: advice.odds?.undercut },
+    { k: v.ahead ? `Pass ${lastName(v.ahead.name)} next lap` : 'Overtake', o: advice.odds?.overtake },
+    { k: v.behind ? `${lastName(v.behind.name)} passes us` : 'Threat behind', o: advice.odds?.threat },
+  ].filter(r => r.o);
+  const reasons = advice.reasons?.length ? advice.reasons : advice.odds?.pit?.reasons || [];
+  return (
+    <div className="rc-model rc-intel">
+      <h3>Race intelligence<em title={status.data ? `${status.data.races} races, ${status.data.laps} laps` : undefined}>{status.source === 'service' ? 'Live service' : 'Trained on'} {status.data?.years?.join('–') || ''} F1 data</em></h3>
+      <div className="rc-model-row is-best">
+        <span>{call}{target}</span>
+        {conf != null && <strong className="rc-num" title="Model confidence">{confidenceText(conf)}</strong>}
+      </div>
+      {rows.map(r => (
+        <div key={r.k} className="rc-model-row">
+          <span>{r.k}</span>
+          <strong className="rc-num" title={`Confidence ${Math.round((r.o.confidence ?? 0) * 100)}%`}>{pct(r.o.p)}</strong>
+        </div>
+      ))}
+      {reasons.length > 0 && (
+        <p className="rc-intel-why">Why: {reasons.map((x: any) => `${x.label} (${x.direction === 'for' ? '+' : '−'})`).join(', ')}</p>
+      )}
+      {advice.mode !== 'Balanced' && <p className="rc-intel-why">Suggested pace: {advice.mode}, ERS {advice.ers}</p>}
+    </div>
+  );
+}
+const confidenceText = (c: number) => `${c >= 0.66 ? 'High' : c >= 0.4 ? 'Medium' : 'Low'} confidence`;
 
 function RadioTab({ engine, car }: any) {
   const name = car.driver.name; const last = lastName(name);

@@ -167,7 +167,8 @@ export function contractedDrivers(state) {
 // Pool drivers (free agents, F2) aren't saved on a team, so their changes are
 // stored here and re-applied to the shared pool on every load.
 const POOL_FIELDS = ["pace", "quali", "racecraft", "consistency", "tyre", "wet", "adaptability", "age", "category", "salary", "market",
-  "potentialCeiling", "contractYearsRemaining", "morale", "roleLabel", "developmentRate", "signingFee", "contractType", "driverRole"];
+  "potentialCeiling", "contractYearsRemaining", "morale", "roleLabel", "developmentRate", "signingFee", "contractType", "driverRole",
+  "overtaking", "defending", "dev"];
 function snapshot(d) { const o = {}; POOL_FIELDS.forEach((k) => { if (d[k] !== undefined) o[k] = d[k]; }); o.name = d.name; return o; }
 export function recordPool(state, d) {
   const m = state.transferMarket;

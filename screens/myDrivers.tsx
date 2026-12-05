@@ -17,6 +17,8 @@ import { runReserveOffer, runRenewalOffer, areContractTalksClosed } from '../uti
 import { getDriverSeasonSummary, getDriverChampionshipPosition, getTeamChampionshipPosition, getCurrentRound, getCircuitFacts, getRoundWeather } from '../utils/driverProfileModel.js';
 import { DriverLineup, WeekendPanel, DriverHero, DriverStats, ContractPanel, ConfirmDialog, ContractDetails, type ConfirmSpec } from '../components/drivers/DriverDeck.tsx';
 import { CircuitStage, CircuitExpanded } from '../components/drivers/CircuitStage.tsx';
+import { DevelopmentPanel } from '../components/drivers/DevelopmentPanel.tsx';
+import { LineupCards, DriverOfTheWeekHistory } from '../components/cards/LineupCards.tsx';
 import { usePrefersReducedMotion } from '../components/driverToolsMotion.ts';
 import { getDriverSeasonPace, formatLapTime, formatDelta } from '../utils/racePace.js';
 import {
@@ -591,7 +593,8 @@ export const MyDriversPage = ({ root, initialFlashMessage }: { root: HTMLElement
             weather={getRoundWeather(state as any, roundInfo.roundNo)} team={(state as any).team}
             teamPos={getTeamChampionshipPosition(state as any, (state as any).team.name)}
             activeProjects={((state as any).engineering?.projects || []).filter((p: any) => p.status === 'active').length}
-            onOpenCircuit={() => setCircuitOpen(true)} onGarage={openGarage} />
+            onOpenCircuit={() => setCircuitOpen(true)} onGarage={openGarage}
+            cards={<LineupCards appState={state} drivers={allDrivers} selected={selectedTab} onSelect={setSelectedTab} />} />
         </div>
 
         <DriverHero driver={currentDriver} team={(state as any).team} champPos={getDriverChampionshipPosition(state as any, currentDriver.name)} reduced={reduced} />
@@ -634,6 +637,15 @@ export const MyDriversPage = ({ root, initialFlashMessage }: { root: HTMLElement
       </div>
 
       <div className="dm-below">
+      <DriverOfTheWeekHistory appState={state} />
+      <h3 className="dm-below-title">Development</h3>
+      <DevelopmentPanel
+        key={currentDriver.name}
+        driver={currentDriver}
+        appState={state}
+        confirm={setConfirmSpec}
+        onChanged={async (message) => { setFlashMessage(message); bump(n => n + 1); await syncGame(); }}
+      />
       <h3 className="dm-below-title">Detailed analysis</h3>
       <AnimatePresence mode="wait">
         <motion.div

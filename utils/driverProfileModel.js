@@ -43,11 +43,13 @@ export function getDriverNationality(driver) {
   return { code, country, flag };
 }
 
-/** The six core attributes plus adaptability. Overtaking and defending are both modelled as racecraft. */
+/** The eight rated attributes (game/driverDevelopment.js) plus adaptability. */
 export const PROFILE_ATTRIBUTES = [
   { key: "pace", label: "Race pace" },
   { key: "quali", label: "Qualifying" },
-  { key: "racecraft", label: "Racecraft", hint: "Overtaking and defending" },
+  { key: "racecraft", label: "Racecraft" },
+  { key: "overtaking", label: "Overtaking" },
+  { key: "defending", label: "Defensive driving" },
   { key: "consistency", label: "Consistency" },
   { key: "tyre", label: "Tyre management" },
   { key: "wet", label: "Wet weather" },
