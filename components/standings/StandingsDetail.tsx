@@ -109,7 +109,7 @@ function DriverDetail({ champ, name, driverObj }: { champ: any; name: string; dr
       </div>
       <div className="dbx-section">
         <h3 className="dbx-section-title">Points per round · championship position</h3>
-        <RoundBars races={d.races} posByRound={posByRound} color={d.isPlayer ? '#E10600' : teamColor(d.team, champ.playerTeam)} />
+        <RoundBars races={d.races} posByRound={posByRound} color={teamColor(d.team, champ.playerTeam)} />
         <div style={{ marginTop: 10 }}><span className="st-k" style={{ marginBottom: 6 }}>Form, last 5</span><FormChips results={d.form} /></div>
       </div>
       {driverObj && (

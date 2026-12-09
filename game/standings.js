@@ -1,4 +1,6 @@
-export const POINTS=[25,18,15,12,10,8,6,4,2,1];
+import { REGULATIONS } from "./weekend/regulations.js";
+
+export const POINTS = REGULATIONS.points.grandPrix;
 
 /** Add a race's points to the standings. `table` is the points scale (Grand Prix by default, or sprint). */
 export function updateStandings(res, s, table = POINTS) {

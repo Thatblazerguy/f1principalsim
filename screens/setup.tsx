@@ -10,6 +10,8 @@ import { renderToAppRoot } from "../utils/reactRoot.tsx";
 import { HUB } from "../components/HubLayout.tsx";
 import { SeasonSetup } from "../components/ui/SeasonSetup.tsx";
 import { CreateTeamView, type DriverLike } from "../components/setup/CreateTeamView.tsx";
+import { ensureSponsorship } from "../game/sponsorship/registry.js";
+import { ensureAllBranding, applyTeamBranding } from "../utils/teamBranding.js";
 
 const teamTiers = [
   {
@@ -145,6 +147,14 @@ export function renderSetup(root: HTMLElement) {
         state.notifications = [];
         // A new team starts with no Driver of the Week history or active boosts
         state.driverAwards = { v: 1, history: [], boosts: [] };
+        // Fresh sponsor registry: AI teams sign their partners from the shared
+        // pool now; the player starts with every slot open.
+        (state as any).sponsorship = undefined;
+        (state as any).sponsorOffers = [];
+        state.aiTeams.forEach((t: any) => { t.sponsorSlots = {}; t.sponsor = null; });
+        ensureSponsorship(state);
+        ensureAllBranding(state);
+        applyTeamBranding(state.team);
 
         await syncGame();
         renderDashboard(root);
@@ -157,8 +167,13 @@ export function renderSetup(root: HTMLElement) {
     if (setupStep === 'season') {
       return (
         <div style={{ backgroundColor: HUB.bg, color: HUB.textPrimary, minHeight: 'calc(100*var(--vh))', fontFamily: HUB.fontRegular, position: 'relative', overflowY: 'auto' }}>
-           <SeasonSetup 
+           <SeasonSetup
               onComplete={handleCreate}
+              teamSpecs={{
+                aero: selectedTier.specs.aero + (selectedEngine.effects.aero || 0),
+                chassis: selectedTier.specs.chassis + (selectedEngine.effects.chassis || 0),
+                reliability: selectedTier.specs.reliability + (selectedEngine.effects.reliability || 0),
+              }}
            />
         </div>
       );

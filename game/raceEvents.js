@@ -29,6 +29,7 @@ import {
   getTrackWetProbability,
 } from "../utils/raceBalance.js";
 import { DRY_COMPOUNDS } from "./paceModel.js";
+import { getCircuitIntel } from "./strategy/circuitIntel.js";
 
 // ─── Seeds ───────────────────────────────────────────────────────────────────
 
@@ -76,17 +77,37 @@ export function decideRaceWeather(track, weekendContext, rules, rng) {
 /**
  * Neutralisation windows as [firstLap, lastLap] (inclusive), or null.
  * ~28% of races get a safety car and ~15% of the rest a VSC, scaled by the
- * season's safety-car setting.
+ * season's safety-car setting and, when a track is given, by how often that
+ * circuit has been neutralised historically (circuitIntel: shrunk rate vs the
+ * all-circuit rate, so Jeddah gets more safety cars than Bahrain).
  */
-export function rollNeutralisations(laps, rules, rng) {
-  const hasSafetyCar = rng() < 0.28 * rules.scFrequency;
+export const BASE_SC_RATE = 0.28;
+export const BASE_VSC_RATE = 0.15;
+
+/** Chance of a safety car / VSC at this track this season (the rates rollNeutralisations uses). */
+export function neutralisationOdds(rules, track = null) {
+  const cal = track ? getCircuitIntel(track).calibration : null;
+  const sc = Math.min(0.9, BASE_SC_RATE * rules.scFrequency * (cal?.scMult ?? 1));
+  const vscGivenNoSc = Math.min(0.9, BASE_VSC_RATE * rules.scFrequency * (cal?.vscMult ?? 1));
+  return { sc, vscGivenNoSc, vsc: (1 - sc) * vscGivenNoSc };
+}
+
+export function rollNeutralisations(laps, rules, rng, track = null) {
+  const odds = neutralisationOdds(rules, track);
+  const hasSafetyCar = rng() < odds.sc;
   const scLap = hasSafetyCar ? Math.max(2, Math.floor(laps * (0.15 + rng() * 0.65))) : null;
   const scRange = scLap ? [scLap, Math.min(laps - 1, scLap + 3)] : null;
-  const hasVSC = !hasSafetyCar && rng() < 0.15 * rules.scFrequency;
+  const hasVSC = !hasSafetyCar && rng() < odds.vscGivenNoSc;
   const vscLap = hasVSC ? Math.max(2, Math.floor(laps * (0.2 + rng() * 0.6))) : null;
   const vscRange = vscLap ? [vscLap, Math.min(laps - 1, vscLap + 1)] : null;
   return { scRange, vscRange };
 }
+
+/**
+ * Laps before a planned stop within which a safety car / VSC brings the stop
+ * forward (it costs about half). A plan can widen it ("SC window" in its label).
+ */
+export const DEFAULT_SC_WINDOW = 10;
 
 export const inRange = (range, lap) => Boolean(range && lap >= range[0] && lap <= range[1]);
 
@@ -118,13 +139,19 @@ export function rollStartIncidents(entries, rng) {
  * plan, aggressive backmarkers gamble more. Higher AI aggressiveness shifts
  * every team toward the riskier options.
  */
-export function selectAIStrategy(roundStrategies, team, rng, rules = null) {
-  if (!roundStrategies?.length) return null;
+/** Weights an AI team puts on the round's ranked strategies 1–4 (see selectAIStrategy). */
+export function aiStrategyWeights(team, rules = null) {
   let weights = getArchetypeWeights(getTeamArchetype(team)).slice();
   if (rules?.aiAggression) {
     const shift = 0.1 * rules.aiAggression;
     weights = [Math.max(0.05, weights[0] - shift), weights[1], weights[2] + shift / 2, weights[3] + shift / 2];
   }
+  return weights;
+}
+
+export function selectAIStrategy(roundStrategies, team, rng, rules = null) {
+  if (!roundStrategies?.length) return null;
+  const weights = aiStrategyWeights(team, rules);
   const total = weights.reduce((a, b) => a + b, 0);
   const byRank = [1, 2, 3, 4].map((r) => roundStrategies.find((s) => s.rank === r));
   let roll = rng() * total;

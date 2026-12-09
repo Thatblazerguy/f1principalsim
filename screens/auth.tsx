@@ -1,70 +1,24 @@
 import React, { useState } from 'react';
-import { renderSetup } from "./setup.tsx";
-import { renderDashboard } from "./dashboard.tsx";
-import { signUpUser, loginUser, getCurrentUserSession, loadUserGameState } from "../lib/supabaseApi.js";
-import { hydrateState, state } from "../state.js";
+import { signUpUser, loginUser } from "../lib/supabaseApi.js";
+import { getCloudUser } from "../lib/saveSlots.js";
+import { isDesktop } from "../lib/desktop.js";
+import { renderSaves } from "./saves.tsx";
 import { renderToAppRoot } from "../utils/reactRoot.tsx";
 import { HUB, glassCard, btn, btnClass, pageTitle, pageSubtitle } from "../components/HubLayout.tsx";
 
 /**
- * Load the player's save and open the right screen. A failed load never falls
- * through to new-team setup: that would let the next sync overwrite the real
- * cloud save.
+ * Into the game: the Saves screen lists every career (device and cloud). The
+ * login page shows only on the web for someone who hasn't signed in or chosen
+ * to play offline; the Mac app never shows it.
  */
-async function loadSaveAndRoute(root: HTMLElement) {
-  const { data, status, error } = await loadUserGameState();
-  if (status === 'failed') {
-    renderSaveLoadError(root, typeof error === 'string' ? error : 'The save server could not be reached.');
+export async function checkAuthAndRoute(root: HTMLElement) {
+  let offline = false;
+  try { offline = localStorage.getItem("f1-play-offline") === "true"; } catch { /* storage blocked */ }
+  if (isDesktop || offline || await getCloudUser()) {
+    renderSaves(root);
     return;
   }
-  if (data && data.game_data) {
-    hydrateState(data.game_data);
-    if (state.team) {
-      renderDashboard(root);
-      return;
-    }
-  }
-  renderSetup(root);
-}
-
-export async function checkAuthAndRoute(root: HTMLElement) {
-  try {
-    const { session } = await getCurrentUserSession();
-    if (session) {
-      await loadSaveAndRoute(root);
-    } else {
-      renderAuth(root);
-    }
-  } catch (err) {
-    renderAuth(root);
-  }
-}
-
-function renderSaveLoadError(root: HTMLElement, detail: string) {
-  const SaveLoadError = () => {
-    const [retrying, setRetrying] = useState(false);
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: HUB.bg, padding: '16px' }}>
-        <div role="alert" style={{ ...glassCard(), maxWidth: '440px', width: '100%' }}>
-          {pageTitle('Save unavailable')}
-          <p style={{ color: HUB.textSecondary, fontFamily: HUB.fontRegular, fontSize: '14px', lineHeight: 1.5, margin: '12px 0 8px' }}>
-            Your career save couldn't be loaded, so nothing has been changed. Starting a new team now could overwrite it.
-          </p>
-          <p style={{ color: HUB.textMuted, fontFamily: HUB.fontRegular, fontSize: '12px', margin: '0 0 20px' }}>{detail}</p>
-          <button
-            type="button"
-            className={btnClass('primary')}
-            style={btn('primary', 'md')}
-            disabled={retrying}
-            onClick={async () => { setRetrying(true); await loadSaveAndRoute(root); }}
-          >
-            {retrying ? 'Retrying…' : 'Try again'}
-          </button>
-        </div>
-      </div>
-    );
-  };
-  renderToAppRoot(root, <SaveLoadError />);
+  renderAuth(root);
 }
 
 export function renderAuth(root: HTMLElement) {
@@ -86,13 +40,13 @@ export function renderAuth(root: HTMLElement) {
         if (mode === 'login') {
           const { error } = await loginUser(email, password);
           if (error) throw error;
-          await loadSaveAndRoute(root);
+          localStorage.removeItem("f1-play-offline");
+          renderSaves(root);
         } else {
           const { error } = await signUpUser(email, password, username || 'Principal');
           if (error) throw error;
-          // Confirms the new account has no cloud save yet, which unlocks cloud writes.
-          await loadUserGameState();
-          renderSetup(root);
+          localStorage.removeItem("f1-play-offline");
+          renderSaves(root);
         }
       } catch(err: any) {
         setErrorMsg(err.message || 'Authentication failed');
@@ -102,7 +56,7 @@ export function renderAuth(root: HTMLElement) {
 
     const handlePlayOffline = async () => {
       localStorage.setItem("f1-play-offline", "true");
-      await loadSaveAndRoute(root);
+      renderSaves(root);
     };
 
     const inputStyle = {

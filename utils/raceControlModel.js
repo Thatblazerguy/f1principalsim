@@ -5,11 +5,12 @@
  */
 
 import { TEAM_COLORS } from "./championshipModel.js";
+import { playerMarkerColor } from "./brandRegistry.js";
 import { DRIVE_MODES, PIT_LOSS_BASE, tyreLife } from "../game/paceModel.js";
 
 export const lastName = (n) => String(n || "").split(" ").pop();
 export const carCode = (n) => lastName(n).normalize("NFD").replace(/[̀-ͯ]/g, "").slice(0, 3).toUpperCase();
-export const teamColor = (team, playerTeam) => (team && team === playerTeam ? "#E10600" : TEAM_COLORS[team] || "#85858b");
+export const teamColor = (team, playerTeam) => (team && team === playerTeam ? playerMarkerColor() : TEAM_COLORS[team] || "#85858b");
 export { PIT_LOSS_BASE, DRIVE_MODES };
 
 export function fmtClock(sec) {

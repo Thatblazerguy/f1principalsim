@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { CalendarDays, CornerDownLeft, FastForward, Flag, LogOut, Moon, Search, Shield, SkipForward, Sun } from 'lucide-react';
+import { CalendarDays, CornerDownLeft, FastForward, Flag, FolderOpen, Moon, Search, Shield, SkipForward, Sun } from 'lucide-react';
 import { state } from '../state.js';
 import { canSimulateNextDay, simulateNextDay } from '../utils/seasonTimeline.js';
 import { syncGame } from '../lib/supabaseApi.js';
@@ -49,14 +49,14 @@ interface Props {
   onNav: (id: string) => void | Promise<void>;
   onSkipToRaceDay: () => void | Promise<void>;
   onSimulate?: () => void;
-  onLogout: () => void | Promise<void>;
+  onOpenSaves: () => void | Promise<void>;
 }
 
 /**
  * ⌘K / Ctrl+K command palette. Screens come from HubLayout's own nav list and
  * run through its handleNav; actions call the same handlers HubLayout's buttons use.
  */
-export function CommandPalette({ activeScreen, appRoot, navItems, onNav, onSkipToRaceDay, onSimulate, onLogout }: Props) {
+export function CommandPalette({ activeScreen, appRoot, navItems, onNav, onSkipToRaceDay, onSimulate, onOpenSaves }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -111,11 +111,11 @@ export function CommandPalette({ activeScreen, appRoot, navItems, onNav, onSkipT
       { key: 'action:fia', label: 'FIA mode', hint: 'Governing body view', icon: <Shield size={16} strokeWidth={1.5} />, run: () => onNav('fia') },
       { key: 'action:theme', label: document.documentElement.dataset.theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode', hint: 'Appearance', icon: document.documentElement.dataset.theme === 'light' ? <Moon size={16} strokeWidth={1.5} /> : <Sun size={16} strokeWidth={1.5} />, keywords: 'theme appearance dark light colour color',
         run: () => { window.dispatchEvent(new Event('f1p-theme-toggle')); } },
-      { key: 'action:logout', label: 'Log out', hint: 'Sign out of F1P', icon: <LogOut size={16} strokeWidth={1.5} />, keywords: 'sign out', run: () => onLogout() },
+      { key: 'action:saves', label: 'Saves', hint: 'Switch career or start a new one', icon: <FolderOpen size={16} strokeWidth={1.5} />, keywords: 'save load switch career new game sign out log out cloud', run: () => onOpenSaves() },
     ];
     // "FIA mode" is both a nav screen and a quick action — list it once, as an action.
     return [...screens.filter(s => s.key !== 'screen:fia'), ...actions];
-  }, [navItems, activeScreen, canAdvance, onNav, onSkipToRaceDay, onLogout, onSimulate]);
+  }, [navItems, activeScreen, canAdvance, onNav, onSkipToRaceDay, onOpenSaves, onSimulate]);
 
   const sections = useMemo(() => {
     const q = query.trim();

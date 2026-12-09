@@ -1,286 +1,452 @@
-import React, { useState, useEffect } from 'react';
-import { HUB, glassCard, btn, btnClass, sectionLabel, pageTitle, pageSubtitle, pill } from '../HubLayout.tsx';
-import { Settings, ShieldAlert, Zap, CloudRain, Shield, AlertTriangle, ChevronRight, ArrowLeft, Activity, Map, MapPin } from "lucide-react";
-import { calendar as ALL_CIRCUITS } from '../../data/calendar.js';
+import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
+import { btn, btnClass } from '../HubLayout.tsx';
+import { ChevronRight, ArrowLeft, Check } from 'lucide-react';
+import { calendar as CURRENT_CALENDAR } from '../../data/calendar.js';
+import { allCircuits as ALL_CIRCUITS } from '../../data/circuitCatalog.js';
+import { getTrackPath, hasTrackPath } from '../../data/realTrackLayouts.js';
 import { getCircuitProfile } from '../../utils/devProjects.js';
 import { getCompetitivenessForecast } from '../../utils/teamState.js';
 import { state } from '../../state.js';
+import './seasonSetup.css';
 
-export function SeasonSetup({ onComplete, initialRules = null }) {
+type Rules = {
+  totalRounds: number; sprints: boolean; weather: boolean;
+  scFrequency: string; failures: string; aiAggressiveness: string; mlStrategy: boolean;
+};
+type Specs = { aero: number; chassis: number; reliability: number };
+
+const STEPS = ['Format', 'Circuits', 'Forecast'];
+const LEVELS = [{ v: 'low', l: 'Low' }, { v: 'normal', l: 'Normal' }, { v: 'high', l: 'High' }];
+const LENGTHS = [
+  { rounds: 6, name: 'Short', note: 'A quick, focused title fight.' },
+  { rounds: 12, name: 'Half', note: 'Room for one development cycle.' },
+  { rounds: 24, name: 'Full', note: 'The current calendar, or swap in returning circuits.' },
+];
+const TRACK_TYPES = ['Power', 'Highspeed', 'Technical', 'Street', 'Mixed'];
+const ERAS = [
+  { v: 'all', l: 'All circuits' },
+  { v: 'current', l: 'Current calendar' },
+  { v: 'classic', l: 'Returning & former' },
+];
+const DIFFICULTY_LEVEL: Record<string, number> = { Low: 1, Medium: 2, High: 3, 'Very High': 4 };
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// Layouts share a 500×500 canvas but use very different parts of it; crop each
+// to its own bounds so every outline fills its slot.
+const trackBoxes = new Map<string, string>();
+function TrackOutline({ name, className = '' }: { name: string; className?: string }) {
+  if (!hasTrackPath(name)) {
+    return (
+      <svg className={`ss-track ss-track-none ${className}`} viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" aria-hidden>
+        <rect x="8" y="8" width="84" height="44" rx="22" strokeDasharray="4 5" />
+      </svg>
+    );
+  }
+  return <TrackOutlinePath name={name} className={className} />;
+}
+function TrackOutlinePath({ name, className = '' }: { name: string; className?: string }) {
+  const ref = useRef<SVGPathElement>(null);
+  const [box, setBox] = useState(() => trackBoxes.get(name) || '0 0 500 500');
+  useLayoutEffect(() => {
+    if (trackBoxes.has(name) || !ref.current) return;
+    const b = ref.current.getBBox();
+    if (!b.width || !b.height) return;
+    const p = Math.max(b.width, b.height) * 0.06;
+    const v = `${b.x - p} ${b.y - p} ${b.width + 2 * p} ${b.height + 2 * p}`;
+    trackBoxes.set(name, v);
+    setBox(v);
+  }, [name]);
+  return (
+    <svg className={`ss-track ${className}`} viewBox={box} preserveAspectRatio="xMidYMid meet" aria-hidden>
+      <path ref={ref} d={getTrackPath(name)} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function Segmented<T extends string | number | boolean>({ label, value, options, onChange }: {
+  label: string; value: T; options: { v: T; l: string }[]; onChange: (v: T) => void;
+}) {
+  return (
+    <div className="ss-seg" role="radiogroup" aria-label={label}>
+      {options.map(o => (
+        <button key={String(o.v)} type="button" role="radio" aria-checked={value === o.v}
+          className="ss-seg-opt" onClick={() => onChange(o.v)}>{o.l}</button>
+      ))}
+    </div>
+  );
+}
+
+function DifficultyPips({ level }: { level: string }) {
+  const n = DIFFICULTY_LEVEL[level] ?? 2;
+  return (
+    <span className="ss-pips" title={`Difficulty: ${level}`} aria-label={`Difficulty ${level}`}>
+      {[1, 2, 3, 4].map(i => <i key={i} data-on={i <= n || undefined} />)}
+    </span>
+  );
+}
+
+/**
+ * New-season setup: format → circuits → forecast.
+ * `teamSpecs` lets the forecast run before the team exists (new-game setup);
+ * otherwise it reads the current team from state (season rollover).
+ */
+export function SeasonSetup({ onComplete, initialRules = null, teamSpecs = null }: {
+  onComplete: (rules: Rules, calendar: any[]) => void;
+  initialRules?: Rules | null;
+  teamSpecs?: Specs | null;
+}) {
   const [step, setStep] = useState(1);
-  const [rules, setRules] = useState(initialRules || {
-    totalRounds: 24,
-    sprints: true,
-    weather: true,
-    scFrequency: 'normal',
-    failures: 'normal',
-    aiAggressiveness: 'normal',
-    mlStrategy: true
+  const [rules, setRules] = useState<Rules>(initialRules || {
+    totalRounds: 24, sprints: true, weather: true,
+    scFrequency: 'normal', failures: 'normal', aiAggressiveness: 'normal', mlStrategy: true,
   });
-  
-  const [selectedCircuits, setSelectedCircuits] = useState(() => {
-    // default select first 'totalRounds' if custom, otherwise all
-    return ALL_CIRCUITS.slice(0, rules.totalRounds).map(c => c.name);
-  });
-  
-  useEffect(() => {
-    if (rules.totalRounds === 24) {
-      setSelectedCircuits(ALL_CIRCUITS.map(c => c.name));
-    } else {
-      // Trim if over
-      if (selectedCircuits.length > rules.totalRounds) {
-        setSelectedCircuits(selectedCircuits.slice(0, rules.totalRounds));
-      }
-    }
-  }, [rules.totalRounds]);
+  const set = (patch: Partial<Rules>) => setRules(r => ({ ...r, ...patch }));
 
-  const handleCircuitToggle = (name) => {
-    if (selectedCircuits.includes(name)) {
-      if (selectedCircuits.length > 1) { // prevent 0 circuits
-        setSelectedCircuits(selectedCircuits.filter(c => c !== name));
-      }
-    } else {
-      if (selectedCircuits.length < rules.totalRounds) {
-        setSelectedCircuits([...selectedCircuits, name]);
-      }
+  const [selected, setSelected] = useState<string[]>(() => CURRENT_CALENDAR.slice(0, rules.totalRounds).map(c => c.name));
+  const [typeFilter, setTypeFilter] = useState('All');
+  const [era, setEra] = useState('all');
+
+  // Default fill order: the current calendar first, then returning venues.
+  const fillOrder = useMemo(() => [...CURRENT_CALENDAR.map(c => c.name), ...ALL_CIRCUITS.filter(c => c.classic).map(c => c.name)], []);
+  const fillTo = (prev: string[], n: number) => {
+    const next = prev.slice(0, n);
+    for (const name of fillOrder) {
+      if (next.length >= n) break;
+      if (!next.includes(name)) next.push(name);
     }
+    return next;
   };
+
+  useEffect(() => {
+    // A full season starts from the whole current calendar (keeping any returning circuits already picked).
+    if (rules.totalRounds >= CURRENT_CALENDAR.length) setSelected(prev => fillTo(prev, rules.totalRounds));
+    else setSelected(prev => prev.length > rules.totalRounds ? prev.slice(0, rules.totalRounds) : prev);
+  }, [rules.totalRounds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { window.scrollTo?.({ top: 0 }); }, [step]);
+
+  // The season always runs in calendar order, whatever order circuits were picked in.
+  const season = useMemo(
+    () => ALL_CIRCUITS.filter(c => selected.includes(c.name)),
+    [selected],
+  );
+  const sprintVenues = season.filter(c => c.sprint).length;
+  const atCap = selected.length >= rules.totalRounds;
+  const remaining = rules.totalRounds - selected.length;
+
+  const toggle = (name: string) => {
+    setSelected(prev => {
+      if (prev.includes(name)) return prev.filter(n => n !== name);
+      return prev.length < rules.totalRounds ? [...prev, name] : prev;
+    });
+  };
+  const fillRemaining = () => setSelected(prev => fillTo(prev, rules.totalRounds));
+  const classicCount = ALL_CIRCUITS.filter(c => c.classic).length;
+  const classicPicked = season.filter(c => c.classic).length;
 
   const handleComplete = () => {
-    // Generate actual calendar array in original order
-    const newCalendar = ALL_CIRCUITS.filter(c => selectedCircuits.includes(c.name))
-      .map((c, i) => ({ ...c, round: i + 1 }));
-      
-    onComplete(rules, newCalendar);
+    onComplete(rules, season.map((c, i) => ({ ...c, round: i + 1 })));
   };
-  
 
+  // ─── Forecast ───────────────────────────────────────────────────────────────
+  const specs: Specs | null = teamSpecs || state.team?.specs || null;
+  const fieldSize = (state.aiTeams?.length ?? 9) + 1;
+  const forecast = useMemo(() => {
+    if (!specs) return null;
+    const ctx = { ...state, team: { ...(state.team || {}), specs } };
+    return season.map(c => {
+      const profile = getCircuitProfile(c.circuit);
+      const f = getCompetitivenessForecast(ctx, c.circuit);
+      return { c, type: profile.type as string, rank: f.rank as number, finish: f.finish as string };
+    });
+  }, [season, specs]);
 
-  const renderStep1 = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div style={{ marginBottom: '16px' }}>
-        {sectionLabel('Step 1 of 3')}
-        {pageTitle('Championship format')}
-        {pageSubtitle('Configure the rules and length of the upcoming season. Development timescales and costs scale with season length.')}
-      </div>
+  const summary = useMemo(() => {
+    if (!forecast) return null;
+    const podium = forecast.filter(r => r.rank <= 3).length;
+    const points = forecast.filter(r => r.rank > 3 && r.rank <= 6).length;
+    const tough = forecast.length - podium - points;
+    const avg = forecast.reduce((s, r) => s + r.rank, 0) / Math.max(1, forecast.length);
+    const byType = TRACK_TYPES.map(t => {
+      const rows = forecast.filter(r => r.type === t);
+      return { type: t, count: rows.length, avg: rows.length ? rows.reduce((s, r) => s + r.rank, 0) / rows.length : null };
+    }).filter(t => t.count > 0);
+    return { podium, points, tough, avg, byType };
+  }, [forecast]);
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-        <div style={{ ...glassCard({ padding: '24px' }), display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Calendar length</h3>
-          <p style={{ margin: 0, fontSize: '13px', color: HUB.textMuted }}>Select the number of races. Shorter seasons have cheaper, faster development.</p>
-          <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
-            {[6, 12, 24].map(rounds => (
-              <button 
-                key={rounds}
-                onClick={() => setRules({...rules, totalRounds: rounds})}
-                aria-pressed={rules.totalRounds === rounds}
-                className="hub-btn"
-                style={{
-                  ...btn('secondary', 'sm', rules.totalRounds === rounds ? { backgroundColor: HUB.accentSoft, borderColor: 'rgba(225,6,0,0.4)' } : { color: HUB.textMuted }),
-                  flex: 1
-                }}
-              >
-                {rounds} races
+  const tier = (rank: number) => rank <= 3 ? 'podium' : rank <= 6 ? 'points' : 'back';
+
+  // ─── Pieces ─────────────────────────────────────────────────────────────────
+  const header = (title: string, subtitle: string, aside?: React.ReactNode) => (
+    <header className="ss-head">
+      <ol className="ss-stepper" aria-label="Season setup progress">
+        {STEPS.map((s, i) => {
+          const n = i + 1;
+          const status = n === step ? 'current' : n < step ? 'done' : 'todo';
+          return (
+            <li key={s} data-status={status}>
+              <button type="button" disabled={n >= step} onClick={() => setStep(n)}
+                aria-current={n === step ? 'step' : undefined}>
+                <span className="ss-step-n">{n < step ? <Check size={12} strokeWidth={2.5} /> : n}</span>
+                {s}
               </button>
-            ))}
-          </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="ss-head-row">
+        <div>
+          <h1 className="ss-title">{title}</h1>
+          <p className="ss-sub">{subtitle}</p>
         </div>
-
-        <div style={{ ...glassCard({ padding: '24px' }), display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Sprint weekends</h3>
-          <p style={{ margin: 0, fontSize: '13px', color: HUB.textMuted }}>Enable or disable sprint races at selected venues.</p>
-          <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
-            <button 
-              onClick={() => setRules({...rules, sprints: true})}
-              aria-pressed={rules.sprints}
-              className="hub-btn"
-              style={{ ...btn('secondary', 'sm', rules.sprints ? { backgroundColor: HUB.accentSoft, borderColor: 'rgba(225,6,0,0.4)' } : { color: HUB.textMuted }), flex: 1 }}
-            >Enabled</button>
-            <button 
-              onClick={() => setRules({...rules, sprints: false})}
-              aria-pressed={!rules.sprints}
-              className="hub-btn"
-              style={{ ...btn('secondary', 'sm', !rules.sprints ? { backgroundColor: HUB.accentSoft, borderColor: 'rgba(225,6,0,0.4)' } : { color: HUB.textMuted }), flex: 1 }}
-            >Disabled</button>
-          </div>
-        </div>
+        {aside}
       </div>
+    </header>
+  );
 
-      <div style={{ ...glassCard({ padding: '24px' }) }}>
-        <h3 style={{ margin: '0 0 24px', fontSize: '16px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Simulation parameters</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
-          {/* Weather */}
-          <div style={{ background: HUB.raised, border: `1px solid ${HUB.border}`, padding: '16px', borderRadius: '8px' }}>
-            <CloudRain size={16} strokeWidth={1.5} color={HUB.textMuted} style={{ marginBottom: '12px' }} />
-            <h4 style={{ margin: '0 0 8px', fontSize: '14px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Weather</h4>
-            <select value={rules.weather ? 'dynamic' : 'dry'} onChange={(e) => setRules({...rules, weather: e.target.value === 'dynamic'})} style={{ width: '100%', height: '36px', background: HUB.raised, border: `1px solid ${HUB.borderMid}`, color: HUB.textPrimary, padding: '0 8px', borderRadius: '8px', cursor: 'pointer', fontFamily: HUB.fontRegular }}>
-              <option value="dynamic">Dynamic</option>
-              <option value="dry">Dry only</option>
-            </select>
-          </div>
-          {/* Safety Cars */}
-          <div style={{ background: HUB.raised, border: `1px solid ${HUB.border}`, padding: '16px', borderRadius: '8px' }}>
-            <ShieldAlert size={16} strokeWidth={1.5} color={HUB.textMuted} style={{ marginBottom: '12px' }} />
-            <h4 style={{ margin: '0 0 8px', fontSize: '14px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Safety cars</h4>
-            <select value={rules.scFrequency} onChange={(e) => setRules({...rules, scFrequency: e.target.value})} style={{ width: '100%', height: '36px', background: HUB.raised, border: `1px solid ${HUB.borderMid}`, color: HUB.textPrimary, padding: '0 8px', borderRadius: '8px', cursor: 'pointer', fontFamily: HUB.fontRegular }}>
-              <option value="low">Low</option>
-              <option value="normal">Normal</option>
-              <option value="high">High</option>
-            </select>
-          </div>
-          {/* Reliability */}
-          <div style={{ background: HUB.raised, border: `1px solid ${HUB.border}`, padding: '16px', borderRadius: '8px' }}>
-            <Zap size={16} strokeWidth={1.5} color={HUB.textMuted} style={{ marginBottom: '12px' }} />
-            <h4 style={{ margin: '0 0 8px', fontSize: '14px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Failures</h4>
-            <select value={rules.failures} onChange={(e) => setRules({...rules, failures: e.target.value})} style={{ width: '100%', height: '36px', background: HUB.raised, border: `1px solid ${HUB.borderMid}`, color: HUB.textPrimary, padding: '0 8px', borderRadius: '8px', cursor: 'pointer', fontFamily: HUB.fontRegular }}>
-              <option value="low">Low</option>
-              <option value="normal">Normal</option>
-              <option value="high">High</option>
-            </select>
-          </div>
-          {/* AI Aggressiveness */}
-          <div style={{ background: HUB.raised, border: `1px solid ${HUB.border}`, padding: '16px', borderRadius: '8px' }}>
-            <AlertTriangle size={16} strokeWidth={1.5} color={HUB.textMuted} style={{ marginBottom: '12px' }} />
-            <h4 style={{ margin: '0 0 8px', fontSize: '14px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>AI aggression</h4>
-            <select value={rules.aiAggressiveness} onChange={(e) => setRules({...rules, aiAggressiveness: e.target.value})} style={{ width: '100%', height: '36px', background: HUB.raised, border: `1px solid ${HUB.borderMid}`, color: HUB.textPrimary, padding: '0 8px', borderRadius: '8px', cursor: 'pointer', fontFamily: HUB.fontRegular }}>
-              <option value="low">Low</option>
-              <option value="normal">Normal</option>
-              <option value="high">High</option>
-            </select>
-          </div>
-          {/* AI strategy */}
-          <div style={{ background: HUB.raised, border: `1px solid ${HUB.border}`, padding: '16px', borderRadius: '8px' }}>
-            <AlertTriangle size={16} strokeWidth={1.5} color={HUB.textMuted} style={{ marginBottom: '12px' }} />
-            <h4 style={{ margin: '0 0 8px', fontSize: '14px', fontFamily: HUB.fontBold, color: HUB.textPrimary }}>AI strategy</h4>
-            <select value={rules.mlStrategy === false ? 'classic' : 'intel'} onChange={(e) => setRules({...rules, mlStrategy: e.target.value === 'intel'})} style={{ width: '100%', height: '36px', background: HUB.raised, border: `1px solid ${HUB.borderMid}`, color: HUB.textPrimary, padding: '0 8px', borderRadius: '8px', cursor: 'pointer', fontFamily: HUB.fontRegular }}>
-              <option value="intel">Race intelligence (trained on F1 data)</option>
-              <option value="classic">Classic rules</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
-        <button onClick={() => setStep(2)} className={btnClass('primary')} style={btn('primary', 'md')}>Next: circuits <ChevronRight size={16} strokeWidth={1.5}/></button>
+  const footer = (summaryText: React.ReactNode, actions: React.ReactNode) => (
+    <div className="ss-bar">
+      <div className="ss-bar-inner">
+        <div className="ss-bar-summary">{summaryText}</div>
+        <div className="ss-bar-actions">{actions}</div>
       </div>
     </div>
   );
 
-  const renderStep2 = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <div>
-          {sectionLabel('Step 2 of 3')}
-          {pageTitle('Circuits')}
-          {pageSubtitle(`Select ${rules.totalRounds} circuits for the upcoming championship calendar.`)}
+  const seasonSummary = (
+    <>
+      <span><b>{rules.totalRounds}</b> rounds</span>
+      <span><b>{rules.sprints ? (step === 1 ? 'Sprints on' : `${sprintVenues} sprints`) : 'No sprints'}</b></span>
+      <span>{rules.weather ? 'Dynamic weather' : 'Dry only'}</span>
+    </>
+  );
+
+  // ─── Step 1: format ─────────────────────────────────────────────────────────
+  const paramRow = (label: string, desc: string, control: React.ReactNode) => (
+    <div className="ss-param">
+      <div>
+        <div className="ss-param-label">{label}</div>
+        <div className="ss-param-desc">{desc}</div>
+      </div>
+      {control}
+    </div>
+  );
+
+  const renderStep1 = () => (
+    <>
+      {header('Championship format', 'Set the length and rules of the coming season. Development costs and build times scale with the number of rounds.')}
+
+      <section className="ss-section">
+        <h2 className="ss-h2">Season length</h2>
+        <div className="ss-lengths" role="radiogroup" aria-label="Season length">
+          {LENGTHS.map(o => (
+            <button key={o.rounds} type="button" role="radio" aria-checked={rules.totalRounds === o.rounds}
+              className="ss-length" onClick={() => set({ totalRounds: o.rounds })}>
+              <span className="ss-length-top">
+                <span className="ss-length-name">{o.name} season</span>
+                <span className="ss-length-radio" aria-hidden />
+              </span>
+              <span className="ss-length-num">{o.rounds}<small>rounds</small></span>
+              <span className="ss-length-note">{o.note}</span>
+              <span className="ss-length-scale">Dev cost &amp; time {Math.round((o.rounds / 24) * 100)}% of a full season</span>
+            </button>
+          ))}
         </div>
-        <div style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, color: selectedCircuits.length === rules.totalRounds ? HUB.textPrimary : HUB.warning }}>
-          {selectedCircuits.length} / {rules.totalRounds} selected
+      </section>
+
+      <section className="ss-section">
+        <h2 className="ss-h2">Race weekends</h2>
+        <div className="ss-panel">
+          {paramRow('Sprint weekends', 'Adds a Saturday sprint race, with its own points, at sprint venues.',
+            <Segmented label="Sprint weekends" value={rules.sprints} onChange={v => set({ sprints: v })}
+              options={[{ v: true, l: 'On' }, { v: false, l: 'Off' }]} />)}
+          {paramRow('Weather', 'Dynamic brings rain, changing grip and crossover calls.',
+            <Segmented label="Weather" value={rules.weather} onChange={v => set({ weather: v })}
+              options={[{ v: true, l: 'Dynamic' }, { v: false, l: 'Dry only' }]} />)}
+          {paramRow('Safety cars', 'How often incidents neutralise the race.',
+            <Segmented label="Safety cars" value={rules.scFrequency} onChange={v => set({ scFrequency: v })} options={LEVELS} />)}
+          {paramRow('Mechanical failures', 'Chance of retirements from parts and power unit wear.',
+            <Segmented label="Mechanical failures" value={rules.failures} onChange={v => set({ failures: v })} options={LEVELS} />)}
+        </div>
+      </section>
+
+      <section className="ss-section">
+        <h2 className="ss-h2">Rival teams</h2>
+        <div className="ss-panel">
+          {paramRow('Driving aggression', 'How hard rival drivers attack and defend wheel to wheel.',
+            <Segmented label="AI aggression" value={rules.aiAggressiveness} onChange={v => set({ aiAggressiveness: v })} options={LEVELS} />)}
+          {paramRow('Pit wall strategy', 'Race intelligence is trained on real F1 stint data. Classic follows fixed rules.',
+            <Segmented label="AI strategy" value={rules.mlStrategy !== false} onChange={v => set({ mlStrategy: v })}
+              options={[{ v: true, l: 'Race intelligence' }, { v: false, l: 'Classic' }]} />)}
+        </div>
+      </section>
+
+      {footer(seasonSummary,
+        <button onClick={() => setStep(2)} className={btnClass('primary')} style={btn('primary', 'md')}>
+          Choose circuits <ChevronRight size={16} strokeWidth={1.5} />
+        </button>)}
+    </>
+  );
+
+  // ─── Step 2: circuits ───────────────────────────────────────────────────────
+  const visible = ALL_CIRCUITS
+    .filter(c => era === 'all' || (era === 'classic') === Boolean(c.classic))
+    .filter(c => typeFilter === 'All' || getCircuitProfile(c.circuit).type === typeFilter);
+
+  const renderStep2 = () => (
+    <>
+      {header('Circuits',
+        `Pick ${rules.totalRounds} of ${ALL_CIRCUITS.length} circuits: the current calendar plus ${classicCount} returning and former venues. They run in calendar order, whatever order you pick them in.`,
+        <div className="ss-count" data-complete={remaining === 0 || undefined}>
+          <div className="ss-count-num"><b>{selected.length}</b>/{rules.totalRounds}</div>
+          <div className="ss-count-bar"><i style={{ width: `${(selected.length / rules.totalRounds) * 100}%` }} /></div>
+        </div>,
+      )}
+
+      <div className="ss-toolbar">
+        <div className="ss-toolbar-filters">
+          <Segmented label="Filter by era" value={era} onChange={v => setEra(String(v))} options={ERAS} />
+          <Segmented label="Filter by track type" value={typeFilter} onChange={v => setTypeFilter(String(v))}
+            options={['All', ...TRACK_TYPES].map(t => ({ v: t, l: t }))} />
+        </div>
+        <div className="ss-toolbar-actions">
+          <button type="button" className={btnClass('ghost')} style={btn('ghost', 'sm')} onClick={() => setSelected(CURRENT_CALENDAR.slice(0, rules.totalRounds).map(c => c.name))}>Reset to current calendar</button>
+          <button type="button" className={btnClass('ghost')} style={btn('ghost', 'sm')} onClick={fillRemaining} disabled={atCap}>Fill in calendar order</button>
+          <button type="button" className={btnClass('ghost')} style={btn('ghost', 'sm')} onClick={() => setSelected([])} disabled={selected.length === 0}>Clear</button>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '16px', maxHeight: 'calc(60*var(--vh))', overflowY: 'auto', paddingRight: '16px' }}>
-        {ALL_CIRCUITS.map(c => {
-          const isSelected = selectedCircuits.includes(c.name);
+      <div className="ss-circuits">
+        {visible.map(c => {
+          const on = selected.includes(c.name);
+          const blocked = !on && atCap;
           const profile = getCircuitProfile(c.circuit);
+          const roundNo = on ? season.findIndex(s => s.name === c.name) + 1 : null;
           return (
-            <div 
-              key={c.name}
-              onClick={() => handleCircuitToggle(c.name)}
-              style={{
-                ...glassCard({ padding: '16px' }), 
-                cursor: 'pointer',
-                border: `1px solid ${isSelected ? 'rgba(225,6,0,0.4)' : HUB.border}`,
-                background: isSelected ? HUB.accentSoft : HUB.surface,
-                transition: `background-color 150ms ${HUB.ease}, border-color 150ms ${HUB.ease}`,
-                opacity: (!isSelected && selectedCircuits.length >= rules.totalRounds) ? 0.5 : 1
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                <div>
-                  <h4 style={{ margin: '0 0 4px', fontSize: '16px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontBold }}>{c.name}</h4>
-                  <p style={{ margin: 0, fontSize: '12px', color: HUB.textMuted }}>{c.country}</p>
-                </div>
-                <div style={{ width: '20px', height: '20px', borderRadius: '50%', border: `2px solid ${isSelected ? HUB.accent : HUB.borderMid}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  {isSelected && <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: HUB.accent }} />}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                <span style={{ ...pill(false), fontSize: '11px' }}>{profile.type}</span>
-                <span style={{ ...pill(false), fontSize: '11px' }}>Difficulty {c.difficulty}</span>
-              </div>
-              
-              <div style={{ fontSize: '12px', color: HUB.textMuted }}>
-                <span style={{ color: HUB.textFaint }}>Key</span> {profile.strengths.map(s => s.split('.')[1]).join(', ') || 'Balanced'}
-              </div>
-            </div>
+            <button key={c.name} type="button" className="ss-circuit" aria-pressed={on}
+              data-blocked={blocked || undefined}
+              onClick={() => toggle(c.name)}
+              title={blocked ? `Calendar is full: remove a circuit to add ${c.name}` : undefined}>
+              <span className="ss-circuit-top">
+                <span className="ss-circuit-round">{roundNo ? `R${pad(roundNo)}` : '—'}</span>
+                {c.sprint && rules.sprints && <span className="ss-tag">Sprint</span>}
+                {c.classic && <span className="ss-tag" data-kind="classic">{c.statusLabel}</span>}
+                <span className="ss-check" aria-hidden>{on && <Check size={12} strokeWidth={3} />}</span>
+              </span>
+              <TrackOutline name={c.name} />
+              <span className="ss-circuit-name">{c.name.replace(' Grand Prix', '')}</span>
+              <span className="ss-circuit-sub">{c.venue || c.circuit}</span>
+              <span className="ss-circuit-meta">
+                <span>{profile.type}</span>
+                <span className="ss-dot" aria-hidden />
+                <span>{c.laps} laps</span>
+                <DifficultyPips level={c.difficulty} />
+              </span>
+            </button>
           );
         })}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '16px' }}>
-        <button onClick={() => setStep(1)} className={btnClass('secondary')} style={btn('secondary', 'md')}><ArrowLeft size={16} strokeWidth={1.5} /> Back to format</button>
-        <button 
-          onClick={() => setStep(3)} 
-          disabled={selectedCircuits.length !== rules.totalRounds}
-          className={btnClass('primary')}
-          style={btn('primary', 'md')}
-        >
-          Next: forecast <ChevronRight size={16} strokeWidth={1.5}/>
-        </button>
-      </div>
-    </div>
+      {footer(
+        remaining > 0
+          ? <span className="ss-warn">{remaining} more circuit{remaining === 1 ? '' : 's'} to pick</span>
+          : <>{seasonSummary}{classicPicked > 0 && <span><b>{classicPicked}</b> returning</span>}</>,
+        <>
+          <button onClick={() => setStep(1)} className={btnClass('ghost')} style={btn('ghost', 'md')}><ArrowLeft size={16} strokeWidth={1.5} /> Format</button>
+          <button onClick={() => setStep(3)} disabled={remaining !== 0} className={btnClass('primary')} style={btn('primary', 'md')}>
+            See forecast <ChevronRight size={16} strokeWidth={1.5} />
+          </button>
+        </>,
+      )}
+    </>
   );
 
+  // ─── Step 3: forecast ───────────────────────────────────────────────────────
   const renderStep3 = () => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div style={{ marginBottom: '16px' }}>
-        {sectionLabel('Step 3 of 3')}
-        {pageTitle('Season forecast')}
-        {pageSubtitle('Projected competitiveness of your car at each circuit on the calendar.')}
-      </div>
+    <>
+      {header('Season forecast', 'Where your car should run at each round, from its aero, chassis and reliability against the rest of the grid. Upgrades will move these.')}
 
-      <div style={{ ...glassCard({ padding: '24px' }), overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-          <thead>
-            <tr style={{ borderBottom: `1px solid ${HUB.border}`, color: HUB.textMuted, fontSize: '12px' }}>
-              <th style={{ padding: '12px', fontWeight: 400 }}>Round</th>
-              <th style={{ padding: '12px', fontWeight: 400 }}>Circuit</th>
-              <th style={{ padding: '12px', fontWeight: 400 }}>Track type</th>
-              <th style={{ padding: '12px', fontWeight: 400 }}>Projected rank</th>
-              <th style={{ padding: '12px', fontWeight: 400 }}>Expected finish</th>
-            </tr>
-          </thead>
-          <tbody>
-            {selectedCircuits.map((cName, idx) => {
-              const c = ALL_CIRCUITS.find(circ => circ.name === cName);
-              const profile = getCircuitProfile(c.circuit);
-              const forecast = getCompetitivenessForecast(state, c.circuit);
-              
-              return (
-                <tr key={cName} style={{ borderBottom: `1px solid ${HUB.border}` }}>
-                  <td style={{ padding: '12px', color: HUB.textPrimary, fontFamily: HUB.fontMono }}>{idx + 1}</td>
-                  <td style={{ padding: '12px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontBold }}>{cName}</td>
-                  <td style={{ padding: '12px', color: HUB.textMuted, fontSize: '13px' }}>{profile.type}</td>
-                  <td style={{ padding: '12px', color: HUB.textPrimary, fontFamily: HUB.fontMono, fontWeight: 400 }}>P{forecast.rank}</td>
-                  <td style={{ padding: '12px', color: forecast.rank <= 3 ? HUB.positive : HUB.textPrimary, fontSize: '13px', fontWeight: 400, fontFamily: HUB.fontBold }}>{forecast.finish}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      {!forecast || !summary ? (
+        <div className="ss-panel ss-empty">No car data yet, so there is nothing to forecast. The calendar below is what you will race.</div>
+      ) : (
+        <>
+          <div className="ss-stats">
+            <div className="ss-stat"><span>Podium contender</span><b className={summary.podium ? "t-podium" : "t-back"}>{summary.podium}</b><small>rounds</small></div>
+            <div className="ss-stat"><span>Points finisher</span><b className={summary.points ? "t-points" : "t-back"}>{summary.points}</b><small>rounds</small></div>
+            <div className="ss-stat"><span>Out of the points</span><b className="t-back">{summary.tough}</b><small>rounds</small></div>
+            <div className="ss-stat"><span>Average projection</span><b>P{summary.avg.toFixed(1)}</b><small>of {fieldSize}</small></div>
+          </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '16px' }}>
-        <button onClick={() => setStep(2)} className={btnClass('secondary')} style={btn('secondary', 'md')}><ArrowLeft size={16} strokeWidth={1.5} /> Back to circuits</button>
-        <button onClick={handleComplete} className={btnClass('primary')} style={btn('primary', 'md')}>Confirm season setup</button>
-      </div>
-    </div>
+          <section className="ss-section">
+            <h2 className="ss-h2">By track type</h2>
+            <div className="ss-types">
+              {summary.byType.map(t => (
+                <div key={t.type} className="ss-type">
+                  <div className="ss-type-head"><span>{t.type}</span><small>{t.count} round{t.count === 1 ? '' : 's'}</small></div>
+                  <div className="ss-type-val" data-tier={tier(Math.round(t.avg!))}>P{t.avg!.toFixed(1)}</div>
+                  <div className="ss-type-bar"><i data-tier={tier(Math.round(t.avg!))} style={{ width: `${((fieldSize - t.avg! + 1) / fieldSize) * 100}%` }} /></div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      <section className="ss-section">
+        <h2 className="ss-h2">Round by round</h2>
+        <div className="ss-rounds" role="table" aria-label="Projected finish by round">
+          <div className="ss-round ss-round-head" role="row">
+            <span role="columnheader">Rd</span>
+            <span role="columnheader" />
+            <span role="columnheader">Grand Prix</span>
+            <span role="columnheader">Type</span>
+            <span role="columnheader" className="ss-col-scale">Projected position <small>P1–P{fieldSize}</small></span>
+            <span role="columnheader" className="ss-col-end">Outlook</span>
+          </div>
+          {season.map((c, i) => {
+            const row = forecast?.[i];
+            const t = row ? tier(row.rank) : null;
+            return (
+              <div key={c.name} className="ss-round" role="row">
+                <span role="cell" className="ss-round-n">{pad(i + 1)}</span>
+                <span role="cell"><TrackOutline name={c.name} className="ss-track-sm" /></span>
+                <span role="cell" className="ss-round-name">
+                  {c.name.replace(' Grand Prix', '')}
+                  {c.sprint && rules.sprints && <span className="ss-tag">Sprint</span>}
+                  <small>{c.country}</small>
+                </span>
+                <span role="cell" className="ss-round-type">{getCircuitProfile(c.circuit).type}</span>
+                <span role="cell" className="ss-col-scale">
+                  {row && (
+                    <span className="ss-scale" aria-label={`Projected P${row.rank}`}>
+                      {Array.from({ length: fieldSize }, (_, k) => (
+                        <i key={k} data-hit={k + 1 === row.rank ? t : undefined} data-zone={k < 3 ? 'podium' : k < 6 ? 'points' : undefined} />
+                      ))}
+                    </span>
+                  )}
+                </span>
+                <span role="cell" className="ss-col-end">
+                  {row ? <><b data-tier={t}>P{row.rank}</b><small data-tier={t}>{t === 'podium' ? 'Podium' : t === 'points' ? 'Points' : 'Midfield'}</small></> : <small>—</small>}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {footer(seasonSummary,
+        <>
+          <button onClick={() => setStep(2)} className={btnClass('ghost')} style={btn('ghost', 'md')}><ArrowLeft size={16} strokeWidth={1.5} /> Circuits</button>
+          <button onClick={handleComplete} className={btnClass('primary')} style={btn('primary', 'md')}>
+            Start the season <ChevronRight size={16} strokeWidth={1.5} />
+          </button>
+        </>,
+      )}
+    </>
   );
 
   return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '40px 24px' }}>
+    <div className="ss-root">
       {step === 1 && renderStep1()}
       {step === 2 && renderStep2()}
       {step === 3 && renderStep3()}

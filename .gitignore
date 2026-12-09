@@ -30,3 +30,6 @@ npm-debug.log*
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Desktop app: images downloaded for offline play (scripts/desktop/fetch-offline-assets.mjs)
+assets/offline/

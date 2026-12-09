@@ -5,6 +5,7 @@ import { forecastRace } from "./raceForecast.js";
 import { getTrackWetProbability } from "./raceBalance.js";
 import { getActiveDrivers } from "./teamState.js";
 import { hashString } from "../game/setup/carSetup.js";
+import { REGULATIONS } from "../game/weekend/regulations.js";
 
 /*
  * Race objectives are set from a Monte Carlo forecast of the Grand Prix
@@ -44,7 +45,8 @@ export function getWeekendWeather(appState, round) {
   const rulesOff = appState.season?.rules?.weather === false;
   const rainChance = rulesOff ? 0 : getTrackWetProbability(`${round.name || ""} ${round.circuit || ""}`);
   const wp = appState.weekendProgress;
-  const known = wp && wp.round === round.round && wp.qualifyingComplete && typeof wp.isWet === "boolean" ? wp.isWet : null;
+  // Known once the weekend's weather is decided (first session run) or qualifying has run
+  const known = wp && wp.round === round.round && (wp.qualifyingComplete || wp.weatherKnown) && typeof wp.isWet === "boolean" ? wp.isWet : null;
   const h = hashString(`${appState.season?.year || 1}-${round.round}-${round.circuit}`);
   const hot = HOT_COUNTRIES.some((c) => `${round.country} ${round.name}`.toLowerCase().includes(c));
   const air = (hot ? 27 : 19) + (h % 9);
@@ -138,7 +140,7 @@ export function getCircuitHistoryStats(circuitName, teamName) {
 // ============================================
 // 5. OBJECTIVES FROM THE FORECAST
 // ============================================
-const F1_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const F1_POINTS = REGULATIONS.points.grandPrix;
 const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 const riskFor = (p) => (p >= 0.65 ? "Low" : p >= 0.45 ? "Medium" : p >= 0.25 ? "High" : "Very High");
 const sponsorFor = (pos) => (pos <= 1 ? 4.5 : pos <= 3 ? 3.2 : pos <= 5 ? 2.1 : pos <= 10 ? 1.4 : 0.8);

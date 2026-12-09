@@ -28,6 +28,9 @@ import { getDevelopmentConvergenceMult } from "../utils/raceBalance.js";
 import { processMarketSeasonEnd } from "./transferMarket.js";
 import { processSeasonDevelopment } from "./development.js";
 import { drivers as DRIVER_POOL } from "../data/drivers.js";
+import { SPONSOR_SLOTS, SLOT_BY_KEY } from "../data/sponsors.js";
+import { paySeasonBonuses } from "./sponsorship/bonuses.js";
+import { recordSeasonPositions } from "./sponsorship/registry.js";
 
 // ─── Tuning ──────────────────────────────────────────────────────────────────
 /** AI car OVR never goes above this in the offseason step. */
@@ -82,6 +85,15 @@ export function snapshotFinalClassification(state) {
   const snap = { year, teams: getFinalConstructorOrder(state), drivers: getFinalDriverOrder(state) };
   if (state.season) state.season.finalClassification = snap;
   return snap;
+}
+
+const teamPoints = (state, name) => { const v = state.standings?.teams?.[name]; return typeof v === "number" ? v : Number(v?.points) || 0; };
+
+/** Team of the drivers' champion for the season that is ending. */
+function getChampionTeam(state) {
+  const champ = (state.season?.finalClassification?.drivers || getFinalDriverOrder(state))[0];
+  if (!champ) return null;
+  return allTeams(state).find((t) => (t.drivers || []).some((d) => d?.name === champ) || t.reserveDriver?.name === champ)?.name || null;
 }
 
 // ─── ATR (wind tunnel / CFD allowance) ───────────────────────────────────────
@@ -230,14 +242,6 @@ export function progressRosterDrivers(state, driverOrder, { rng = Math.random, s
 }
 
 // ─── End-of-season finance ───────────────────────────────────────────────────
-const SPONSOR_SLOTS = [
-  { key: "title", label: "Title sponsor" },
-  { key: "kit", label: "Kit sponsor" },
-  { key: "sidepod", label: "Sidepod sponsor" },
-  { key: "rearWing", label: "Rear wing sponsor" },
-  { key: "halo", label: "Halo sponsor" },
-];
-
 /**
  * Prize money, TV rights and ATR allowance by official classification, plus
  * the player's sponsor payouts. Money is paid once per season
@@ -265,24 +269,50 @@ export function processEndOfSeasonFinancials(state) {
     team.atrMultiplier = atrMultiplier;
     if (!alreadyProcessed) team.budget = r1((team.budget || 0) + prize + tvRights);
 
+    // Sponsor contracts: season-end performance clauses (constructors' place,
+    // points, drivers' title). Contracts from older saves keep the old renewal
+    // payout instead, so nothing is paid twice. Per-race income is already in
+    // the race reports; AI teams receive their contract value here.
+    const contracts = SPONSOR_SLOTS.map((slot) => team.sponsorSlots?.[slot.key]).filter(Boolean);
+    const champion = getChampionTeam(state);
+    const points = teamPoints(state, team.name);
+    const legacy = contracts.filter((c) => c.legacyPayout);
+    const modern = contracts.filter((c) => !c.legacyPayout);
+    const ctx = { year: state.season?.year || 1, position: pos, points, driversChampion: champion === team.name };
+    const clauses = alreadyProcessed ? { total: 0, lines: [] } : paySeasonBonuses(modern, ctx);
+
+    if (team !== state.team) {
+      if (!alreadyProcessed) {
+        const annual = modern.reduce((s, c) => s + (c.annualValue || 0), 0) + legacy.reduce((s, c) => s + (c.monthlyIncome || 0) * 24, 0);
+        team.budget = r1((team.budget || 0) + annual + clauses.total);
+      }
+    }
+
     if (team === state.team) {
       let sponsorTotal = 0;
       const sponsorDetails = [];
-      SPONSOR_SLOTS.forEach((slot) => {
-        const sponsor = state.team.sponsorSlots?.[slot.key];
-        if (!sponsor) return;
+      legacy.forEach((sponsor) => {
         const payout = r1((sponsor.monthlyIncome || 0) * 5 + (sponsor.performanceBonus || 0) * ((sponsor.relationshipLevel || 100) / 100) * 2);
         sponsorTotal += payout;
-        sponsorDetails.push({ name: sponsor.name, slot: slot.label, payout });
+        sponsorDetails.push({ name: sponsor.name, slot: SLOT_BY_KEY[sponsor.slotKey]?.label || "Sponsor", payout });
         if (!alreadyProcessed) state.team.budget = r1(state.team.budget + payout);
       });
+      clauses.lines.forEach((l) => {
+        sponsorTotal += l.amount;
+        sponsorDetails.push({ name: l.sponsor, slot: l.label, payout: l.amount });
+      });
+      if (!alreadyProcessed) state.team.budget = r1(state.team.budget + clauses.total);
+      sponsorTotal = r1(sponsorTotal);
       const carRank = [...teamList].sort((a, b) => b.carPerformance - a.carPerformance).indexOf(team) + 1;
       const performanceEvaluation = pos < carRank ? "Overperformed car rank" : pos > carRank ? "Underperformed car rank" : "Met expectations";
       playerReport = { position: pos, carRank, performanceEvaluation, prize, tvRights, atrMultiplier, sponsorTotal, sponsorDetails };
     }
   });
 
-  if (!alreadyProcessed) state.season.reportProcessed = state.season.year;
+  if (!alreadyProcessed) {
+    recordSeasonPositions(state, teamList.map((t) => t.name));
+    state.season.reportProcessed = state.season.year;
+  }
   return { report: playerReport, changed: !alreadyProcessed };
 }
 

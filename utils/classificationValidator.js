@@ -5,6 +5,7 @@
  * across post-race screens, standings updates, and race history.
  */
 
+import { REGULATIONS } from "../game/weekend/regulations.js";
 export function validateFinalClassification(classification, standingsBefore, standingsAfter, historyRecord) {
   const errors = [];
 
@@ -63,7 +64,7 @@ export function validateFinalClassification(classification, standingsBefore, sta
   }
 
   // 4. Validate Standings Update matches classification points
-  const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+  const POINTS = REGULATIONS.points.grandPrix;
   classification.results.forEach((entry, idx) => {
     const expectedPoints = entry.retired ? 0 : (POINTS[idx] || 0);
     const beforeDPoints = standingsBefore.drivers[entry.driver.name] || 0;

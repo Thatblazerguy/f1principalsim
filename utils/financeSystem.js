@@ -1,4 +1,5 @@
 import { SPONSOR_SLOTS } from "../data/sponsors.js";
+import { payRaceBonuses } from "../game/sponsorship/bonuses.js";
 
 const roundMoney = (value) => Number((value || 0).toFixed(1));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -260,6 +261,12 @@ export function processRaceFinance(appState, raceRecord, round) {
     });
   }
 
+  // Contract performance clauses paid per race (wins, podiums). Ledgered on
+  // each contract so a re-processed race never pays twice.
+  const playerContracts = SPONSOR_SLOTS.map((slot) => appState.team?.sponsorSlots?.[slot.key]).filter(Boolean);
+  const sponsorBonus = payRaceBonuses(playerContracts, appState.team?.name, raceRecord);
+  const sponsorBonusIncome = sponsorBonus.total;
+
   // Loans are paid back in instalments; interest alone is already in operatingCosts.
   const loanRepayment = roundMoney(Math.min(
     finance.loanBalance || 0,
@@ -268,7 +275,7 @@ export function processRaceFinance(appState, raceRecord, round) {
   finance.loanBalance = roundMoney((finance.loanBalance || 0) - loanRepayment);
   if (finance.loanBalance <= 0) { finance.loanBalance = 0; finance.loanRepaymentPerRace = 0; }
 
-  const income = roundMoney(baseSponsorIncome + prizeMoney + merchandiseSales + raceBonusCash + sponsorObjectiveCash);
+  const income = roundMoney(baseSponsorIncome + prizeMoney + merchandiseSales + raceBonusCash + sponsorObjectiveCash + sponsorBonusIncome);
   const expenses = roundMoney(summary.operatingCosts + summary.driverSalaries + summary.staffSalaries + sponsorPenalty + loanRepayment);
   const netProfit = roundMoney(income - expenses);
   appState.team.budget = roundMoney((appState.team.budget || 0) + netProfit);
@@ -286,8 +293,10 @@ export function processRaceFinance(appState, raceRecord, round) {
     raceName: raceRecord.name,
     round: raceRecord.round,
     season: raceRecord.season,
-    raceIncome: roundMoney(baseSponsorIncome + raceBonusCash + sponsorObjectiveCash),
+    raceIncome: roundMoney(baseSponsorIncome + raceBonusCash + sponsorObjectiveCash + sponsorBonusIncome),
     sponsorIncome: baseSponsorIncome,
+    sponsorBonusIncome,
+    sponsorBonusLines: sponsorBonus.lines,
     prizeMoney,
     merchandiseSales,
     operatingCosts: summary.operatingCosts,

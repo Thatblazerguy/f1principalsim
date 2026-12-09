@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'framer-motion';
 import { LiveRaceEngine } from '../game/LiveRaceEngine.js';
 import { RaceEngineer } from '../game/RaceEngineer.js';
+import { StrategyAssistant } from '../game/engineer/strategyAssistant.js';
+import { strategies as ROUND_STRATEGIES } from '../data/strategies.js';
 import { state } from '../state.js';
 import { getCircuitIntel } from '../utils/weekendModel.js';
 import { getRoundWeather } from '../utils/driverProfileModel.js';
@@ -14,6 +16,7 @@ import { LiveCircuit } from '../components/race/LiveCircuit.tsx';
 import { PitWall } from '../components/race/PitWall.tsx';
 import { TelemetryPanel } from '../components/race/TelemetryPanel.tsx';
 import { BattleBoard } from '../components/race/BattleBoard.tsx';
+import { EngineerDesk } from '../components/engineer/EngineerDesk.tsx';
 import '../components/race/race.css';
 
 /*
@@ -28,7 +31,7 @@ import '../components/race/race.css';
  */
 
 const RENDER_MS = 100;
-let live: null | { key: string; engine: any; engineer: any; history: any } = null;
+let live: null | { key: string; engine: any; engineer: any; assistant: any; history: any } = null;
 
 /** Round of a race that is running but not yet handed to the results screen. */
 export const liveRaceRound = () => (live && !live.engine.consumed ? live.engine.track?.round ?? null : null);
@@ -40,6 +43,8 @@ export function RaceControl({ teams, track, laps, qualifyingGrid, selectedStrate
   const raceKey = `${track?.round}:${laps}:${(qualifyingGrid || []).map((g: any) => g.driver?.name).join(',')}`;
   const engineRef = useRef<any>(null);
   const engineerRef = useRef<any>(null);
+  const assistantRef = useRef<any>(null);
+  const [deskOpen, setDeskOpen] = useState(false);
   const historyRef = useRef<any>(createHistory());
   const [, setFrame] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -61,11 +66,14 @@ export function RaceControl({ teams, track, laps, qualifyingGrid, selectedStrate
   if (!engineRef.current) {
     if (live && live.key === raceKey && !live.engine.consumed) {
       engineRef.current = live.engine; engineerRef.current = live.engineer; historyRef.current = live.history;
+      assistantRef.current = live.assistant;
     } else {
       const engine = new LiveRaceEngine(teams, track, laps, qualifyingGrid, selectedStrategies, weekendContext);
       const engineer = new RaceEngineer(engine, { objective: selectedObjective });
-      live = { key: raceKey, engine, engineer, history: historyRef.current };
-      engineRef.current = engine; engineerRef.current = engineer;
+      // Strategy & engineering assistant: read-only analysis; acts only through the player (or opt-in automation)
+      const assistant = new StrategyAssistant(engine, { engineer, playerTeam: state.team?.name });
+      live = { key: raceKey, engine, engineer, assistant, history: historyRef.current };
+      engineRef.current = engine; engineerRef.current = engineer; assistantRef.current = assistant;
     }
   }
 
@@ -73,6 +81,7 @@ export function RaceControl({ teams, track, laps, qualifyingGrid, selectedStrate
   const afterTick = useCallback(() => {
     const e = engineRef.current;
     engineerRef.current?.update();
+    try { assistantRef.current?.update(); } catch (err) { if (import.meta.env?.DEV) console.warn('Strategy assistant', err); }
     recordHistory(historyRef.current, e);
     // Stops planned for a later lap: call the car in at the start of that lap
     e.cars.forEach((c: any) => {
@@ -112,6 +121,8 @@ export function RaceControl({ teams, track, laps, qualifyingGrid, selectedStrate
       if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
       if (ev.code === 'Space') { ev.preventDefault(); setPaused(p => !p); }
       const n = Number(ev.key); if (n >= 1 && n <= SPEEDS.length) setSpeed(SPEEDS[n - 1]);
+      if (ev.key === 'e' || ev.key === 'E') setDeskOpen(o => !o);
+      if (ev.key === 'Escape') setDeskOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -151,11 +162,33 @@ export function RaceControl({ teams, track, laps, qualifyingGrid, selectedStrate
   };
   const finishRace = () => {
     const e = engineRef.current;
-    if (e?.raceCompleted) { e.consumed = true; live = null; onRaceComplete(e.finalClassification, e.getReplayData()); }
+    if (e?.raceCompleted) {
+      e.consumed = true; live = null;
+      let engineerLog: any[];
+      try { engineerLog = assistantRef.current?.exportLog() || []; } catch { engineerLog = []; }
+      onRaceComplete(e.finalClassification, { ...e.getReplayData(), engineerLog });
+    }
   };
 
   const engine = engineRef.current;
   const engineer = engineerRef.current;
+  const assistant = assistantRef.current;
+  const deskCtx = useMemo(() => {
+    const ourTeam = (teams || []).find((t: any) => t.isPlayerTeam) || state.team;
+    const cal: any[] = (state as any).season?.calendar || [];
+    return {
+      ourTeam, teams, track, appState: state, weekendContext, isWet: !!engine?.isWet,
+      roundStrategies: (ROUND_STRATEGIES as any)[track?.round] || null,
+      remainingTracks: cal.filter((r: any) => r.round > (track?.round ?? 0)),
+    };
+  }, [teams, track, weekendContext, engine?.isWet]);
+  const applyRec = (rec: any) => {
+    const car = engine?.cars.find((c: any) => c.id === rec.carId);
+    if (car?.autoEngineer) engineer?.setAuto(rec.carId, false); // like any manual call, it takes the car off auto
+    if (car && rec.command?.type === 'PIT') car.scheduledStop = null;
+    assistant?.apply(rec);
+    rerender();
+  };
   const playerTeam = state.team?.name;
   const intel = useMemo(() => getCircuitIntel(track), [track]);
   const weather = getRoundWeather(state, track?.round);
@@ -193,6 +226,12 @@ export function RaceControl({ teams, track, laps, qualifyingGrid, selectedStrate
             <BattleBoard battles={battles} onFocus={(id: string) => setTeleId(t => t === id ? t : id)} selectedId={teleId} compact={!broadcast} />
             {broadcast && <BroadcastBanner event={bannerEv} />}
             <AnimatePresence>
+              {deskOpen && !broadcast && assistant && (
+                <EngineerDesk key="desk" mode="live" assistant={assistant} pre={deskCtx} focusId={focusId} setFocusId={setFocusId}
+                  onApply={applyRec} onClose={() => setDeskOpen(false)} />
+              )}
+            </AnimatePresence>
+            <AnimatePresence>
               {showTele && (
                 <TelemetryPanel key="tele" engine={engine} rows={rows} history={historyRef.current} id={teleId} onSelect={setTeleId}
                   onClose={() => setTeleId(null)} lengthKm={intel?.lengthKm} />
@@ -204,6 +243,7 @@ export function RaceControl({ teams, track, laps, qualifyingGrid, selectedStrate
         {!broadcast && (
           <PitWall engine={engine} engineer={engineer} rows={rows} battles={battles} history={historyRef.current}
             focusId={focusId} setFocusId={setFocusId} onCommand={handleCommand} onSchedule={handleSchedule}
+            assistant={assistant} deskOpen={deskOpen} onToggleDesk={() => setDeskOpen(o => !o)} onApplyRec={applyRec}
             collapsed={wallCollapsed} onCollapse={() => setWallCollapsed(c => !c)} onTelemetry={(id: string) => setTeleId(id)} />
         )}
       </div>

@@ -1,3 +1,4 @@
+import { CIRCUIT_LIBRARY } from "../fia/circuitLibrary.js";
 /**
  * devProjects.js
  * Development Project System — Core logic for car upgrade projects.
@@ -233,8 +234,34 @@ const CIRCUIT_PROFILES = {
   "Yas Marina Circuit":            { strengths: ["powerUnit.ice", "aero.rearWing"], weaknesses: ["chassis.mechanicalGrip"], type: "Power" },
 };
 
+// Circuits off the current calendar (returning / former venues): derive the
+// profile from the circuit library's 1–10 demand ratings.
+const PERF_AREAS = [
+  ["engineImportance", "powerUnit.ice"],
+  ["downforceRequirement", "aero.floor"],
+  ["mechanicalGripImportance", "chassis.mechanicalGrip"],
+  ["brakingIntensity", "chassis.balance"],
+  ["coolingRequirement", "reliability.coolingReliability"],
+];
+function profileFromLibrary(circuitName) {
+  const lib = CIRCUIT_LIBRARY.find(c => c.circuitId === circuitName);
+  const p = lib?.perf;
+  if (!p) return null;
+  const type = lib.type === "street" ? "Street"
+    : p.engineImportance >= 7 && p.downforceRequirement <= 5 ? "Power"
+    : p.downforceRequirement >= 7 ? "Highspeed"
+    : p.mechanicalGripImportance >= 7 ? "Technical"
+    : "Mixed";
+  const ranked = PERF_AREAS.map(([k, area]) => ({ area, v: p[k] ?? 5 })).sort((a, b) => b.v - a.v);
+  return {
+    strengths: ranked.filter(r => r.v >= 6).slice(0, 2).map(r => r.area),
+    weaknesses: ranked.filter(r => r.v <= 4).slice(-1).map(r => r.area),
+    type,
+  };
+}
+
 export function getCircuitProfile(circuitName) {
-  return CIRCUIT_PROFILES[circuitName] || { strengths: [], weaknesses: [], type: "Mixed" };
+  return CIRCUIT_PROFILES[circuitName] || profileFromLibrary(circuitName) || { strengths: [], weaknesses: [], type: "Mixed" };
 }
 
 // ─── Lap Gain & Cost Helpers ──────────────────────────────────────────────────

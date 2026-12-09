@@ -29,6 +29,7 @@ import { getCarSpecs } from "../utils/simTeam.js";
 import { getDriverPuPerformance } from "../utils/engineeringSystem.js";
 import { getDriverFormMultiplier } from "../utils/raceBalance.js";
 import { driverBoost } from "./driverOfTheWeek.js";
+import { getCircuitIntel } from "./strategy/circuitIntel.js";
 
 // ─── Balance constants ───────────────────────────────────────────────────────
 
@@ -180,6 +181,11 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
   // Tyre wear multiplier: driver tyre skill and chassis both help
   const wearMult = clamp(1 + (85 - tyreSkill) * 0.012 + (85 - chassis) * 0.006, 0.7, 1.35);
 
+  // Circuit calibration from the historical lap dataset (strategy/circuitIntel.js):
+  // how each compound wears here relative to the average circuit, and the
+  // pit-lane loss relative to the average. Neutral where there is no history.
+  const circuit = getCircuitIntel(track).calibration;
+
   return {
     driverName: driver?.name,
     teamName: team?.name,
@@ -195,6 +201,8 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
     consistency,
     baseTime: track?.baseTime ?? 95,
     trackWear: track?.tyreWear ?? 1.2,
+    compoundWear: circuit.compoundWear,
+    pitLoss: Math.round(PIT_LOSS_BASE * circuit.pitLossMult * 100) / 100,
     isWet,
     carDelta,
     driverDelta,
@@ -215,12 +223,18 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
 
 // ─── Tyres ───────────────────────────────────────────────────────────────────
 
+/** Circuit-specific wear factor for a dry compound (1 for wet tyres or no history). */
+export const circuitCompoundWear = (profile, compound) => profile?.compoundWear?.[compound] ?? 1;
+
+/** Pit-lane time loss at racing speed for this circuit (green flag). */
+export const pitLossOf = (profile) => profile?.pitLoss ?? PIT_LOSS_BASE;
+
 /** Effective life (laps to the cliff) for this driver/car on this compound. */
 export function tyreLife(profile, compound) {
   const c = COMPOUNDS[compound] || COMPOUNDS.Medium;
   const wetMismatch = isWrongTyre(compound, profile.isWet);
   const base = profile.isWet && c.wetDeg ? c.life * 1.1 : c.life;
-  return Math.max(4, (base / (profile.trackWear * profile.wearMult)) * (wetMismatch ? 0.5 : 1));
+  return Math.max(4, (base / (profile.trackWear * profile.wearMult * circuitCompoundWear(profile, compound))) * (wetMismatch ? 0.5 : 1));
 }
 
 function isWrongTyre(compound, isWet) {
@@ -231,7 +245,7 @@ function isWrongTyre(compound, isWet) {
 /** Seconds lost to tyre wear at a given tyre age, before the compound offset. */
 export function tyreDegPenalty(profile, compound, age, wearRate = 1) {
   const c = COMPOUNDS[compound] || COMPOUNDS.Medium;
-  const degPerLap = (profile.isWet && c.wetDeg ? c.wetDeg : c.deg) * profile.trackWear * profile.wearMult * wearRate;
+  const degPerLap = (profile.isWet && c.wetDeg ? c.wetDeg : c.deg) * profile.trackWear * profile.wearMult * circuitCompoundWear(profile, compound) * wearRate;
   const life = tyreLife(profile, compound) / wearRate;
   let pen = degPerLap * age;
   if (age > life) pen += Math.min(4, 0.12 * Math.pow(age - life, 1.4)); // the cliff, capped
@@ -302,7 +316,7 @@ export function chooseNextCompound(profile, lapsRemaining, usedCompounds = [], {
     const stopsNeeded = Math.max(0, Math.ceil(lapsRemaining / life) - 1);
     const stintLaps = Math.max(1, Math.round(lapsRemaining / (stopsNeeded + 1)));
     const perLap = stintTime(profile, c, 0, stintLaps, { startLap: lap, totalLaps }) / stintLaps;
-    const t = perLap * lapsRemaining + stopsNeeded * PIT_LOSS_BASE;
+    const t = perLap * lapsRemaining + stopsNeeded * pitLossOf(profile);
     if (!best || t < best.t) best = { c, t };
   });
   return best ? best.c : "Medium";

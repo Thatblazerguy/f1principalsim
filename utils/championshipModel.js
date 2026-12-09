@@ -16,7 +16,9 @@
  * points but never count as Grand Prix wins, podiums or count-back results.
  */
 
-export const GP_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+import { playerMarkerColor } from "./brandRegistry.js";
+import { REGULATIONS } from "../game/weekend/regulations.js";
+export const GP_POINTS = REGULATIONS.points.grandPrix;
 /** Most points one car can take from a Grand Prix, and one constructor (P1 + P2). */
 const MAX_DRIVER_RACE_PTS = 25;
 const MAX_TEAM_RACE_PTS = 43;
@@ -489,4 +491,4 @@ export const TEAM_COLORS = {
   Haas: '#B6BABD', Alpine: '#0093CC', 'Racing Bulls': '#6692FF', Williams: '#64C4FF',
   Audi: '#C0C6CC', Cadillac: '#C9A54A', 'Aston Martin': '#229971',
 };
-export const teamColor = (name, playerTeam) => (name && name === playerTeam ? '#E10600' : TEAM_COLORS[name] || '#85858b');
+export const teamColor = (name, playerTeam) => (name && name === playerTeam ? playerMarkerColor() : TEAM_COLORS[name] || '#85858b');

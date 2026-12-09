@@ -1,0 +1,204 @@
+/* Season setup — format, circuits, forecast (ss-) */
+
+.ss-root {
+  --ss-line: rgba(var(--ink), 0.08); --ss-line2: rgba(var(--ink), 0.14); --ss-fill: rgba(var(--ink), 0.04);
+  --ss-red: #E10600; --ss-redsoft: rgba(225, 6, 0, 0.1);
+  --ss-podium: var(--hub-pos); --ss-points: var(--hub-t1); --ss-back: var(--hub-t3);
+  max-width: 1080px; margin: 0 auto; padding: 40px 32px 0;
+  font-family: 'Formula1-Regular', sans-serif; color: var(--hub-t1);
+}
+.ss-root button { font: inherit; color: inherit; }
+.ss-root :focus-visible { outline: 2px solid var(--ss-red); outline-offset: 2px; }
+
+/* ── Header + stepper ───────────────────────────────────────────── */
+.ss-head { margin-bottom: 32px; }
+.ss-stepper { list-style: none; margin: 0 0 28px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ss-stepper li { border-top: 2px solid var(--ss-line2); }
+.ss-stepper li[data-status="current"] { border-top-color: var(--ss-red); }
+.ss-stepper li[data-status="done"] { border-top-color: rgba(var(--ink), 0.5); }
+.ss-stepper button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0 0; background: none; border: 0;
+  font-family: 'Formula1-Bold', sans-serif; font-size: 12px; color: var(--hub-t3); cursor: pointer; text-align: left;
+}
+.ss-stepper button:disabled { cursor: default; }
+.ss-stepper li[data-status="current"] button { color: var(--hub-t1); }
+.ss-stepper li[data-status="done"] button { color: var(--hub-t2); }
+.ss-stepper li[data-status="done"] button:hover { color: var(--hub-t1); }
+.ss-step-n {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid var(--ss-line2); font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.ss-stepper li[data-status="current"] .ss-step-n { background: var(--ss-red); border-color: var(--ss-red); color: #fff; }
+.ss-stepper li[data-status="done"] .ss-step-n { background: rgba(var(--ink), 0.1); border-color: transparent; }
+
+.ss-head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 32px; }
+.ss-title { margin: 0 0 8px; font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: 28px; line-height: 1.1; text-transform: uppercase; letter-spacing: 0.01em; }
+.ss-sub { margin: 0; max-width: 560px; font-size: 13px; line-height: 1.55; color: var(--hub-t2); }
+
+/* ── Sections ───────────────────────────────────────────────────── */
+.ss-section { margin-bottom: 32px; }
+.ss-h2 { margin: 0 0 12px; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; color: var(--hub-t2); }
+.ss-panel { background: var(--hub-surf); border: 1px solid var(--ss-line); border-radius: 14px; }
+.ss-empty { padding: 24px; font-size: 13px; color: var(--hub-t2); margin-bottom: 32px; }
+
+/* Season length tiles */
+.ss-lengths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.ss-length {
+  display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 16px; text-align: left; cursor: pointer;
+  background: var(--hub-surf); border: 1px solid var(--ss-line); border-radius: 14px;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.ss-length:hover { border-color: var(--ss-line2); }
+.ss-length[aria-checked="true"] { border-color: rgba(225, 6, 0, 0.55); background: var(--ss-redsoft); }
+.ss-length-top { display: flex; justify-content: space-between; align-items: center; }
+.ss-length-name { font-family: 'Formula1-Bold', sans-serif; font-size: 13px; color: var(--hub-t2); }
+.ss-length[aria-checked="true"] .ss-length-name { color: var(--hub-t1); }
+.ss-length-radio { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--ss-line2); box-sizing: border-box; }
+.ss-length[aria-checked="true"] .ss-length-radio { border: 5px solid var(--ss-red); }
+.ss-length-num { font-family: 'Formula1-Wide', sans-serif; font-size: 40px; line-height: 1; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.ss-length-num small { font-family: 'Formula1-Regular', sans-serif; font-size: 12px; color: var(--hub-t3); margin-left: 8px; letter-spacing: 0; }
+.ss-length-note { font-size: 12px; color: var(--hub-t2); }
+.ss-length-scale { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ss-line); font-family: 'Formula1-Bold', sans-serif; font-size: 11px; color: var(--hub-t3); font-variant-numeric: tabular-nums; }
+
+/* Parameter rows */
+.ss-param { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px 20px; }
+.ss-param + .ss-param { border-top: 1px solid var(--ss-line); }
+.ss-param-label { font-family: 'Formula1-Bold', sans-serif; font-size: 14px; margin-bottom: 3px; }
+.ss-param-desc { font-size: 12px; color: var(--hub-t2); line-height: 1.45; }
+
+/* Segmented control */
+.ss-seg { display: inline-flex; flex-shrink: 0; padding: 3px; gap: 2px; border-radius: 10px; background: var(--ss-fill); border: 1px solid var(--ss-line); }
+.ss-seg-opt {
+  height: 30px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; white-space: nowrap;
+  font-family: 'Formula1-Bold', sans-serif !important; font-size: 12px; color: var(--hub-t3) !important;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.ss-seg-opt:hover { color: var(--hub-t1) !important; }
+.ss-seg-opt[aria-checked="true"] { background: var(--hub-raise); color: var(--hub-t1) !important; box-shadow: inset 0 0 0 1px var(--ss-line2), inset 0 -2px 0 var(--ss-red); }
+
+/* ── Circuits ───────────────────────────────────────────────────── */
+.ss-count { min-width: 140px; text-align: right; }
+.ss-count-num { font-family: 'Formula1-Bold', sans-serif; font-size: 14px; color: var(--hub-t3); font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+.ss-count-num b { font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: 24px; color: var(--hub-warn); margin-right: 2px; }
+.ss-count[data-complete] .ss-count-num b { color: var(--hub-t1); }
+.ss-count-bar { height: 3px; border-radius: 2px; background: var(--ss-line2); overflow: hidden; }
+.ss-count-bar i { display: block; height: 100%; background: var(--hub-warn); transition: width 200ms ease; }
+.ss-count[data-complete] .ss-count-bar i { background: var(--ss-red); }
+
+.ss-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.ss-toolbar-actions { display: flex; gap: 4px; }
+.ss-toolbar-note { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--hub-t3); }
+
+.ss-circuits { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; margin-bottom: 32px; }
+.ss-circuit {
+  position: relative; display: flex; flex-direction: column; padding: 14px 14px 12px; text-align: left; cursor: pointer;
+  background: var(--hub-surf); border: 1px solid var(--ss-line); border-radius: 12px;
+  transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+.ss-circuit:hover { border-color: var(--ss-line2); }
+.ss-circuit[aria-pressed="true"] { border-color: rgba(225, 6, 0, 0.5); background: linear-gradient(var(--ss-redsoft), transparent 70%), var(--hub-surf); }
+.ss-circuit[data-blocked] { opacity: 0.45; cursor: not-allowed; }
+.ss-circuit[data-locked] { cursor: default; }
+.ss-circuit-top { display: flex; align-items: center; gap: 6px; min-height: 20px; }
+.ss-circuit-round { font-family: 'Formula1-Bold', sans-serif; font-size: 11px; color: var(--hub-t3); font-variant-numeric: tabular-nums; margin-right: auto; }
+.ss-circuit[aria-pressed="true"] .ss-circuit-round { color: var(--hub-red-ink); }
+.ss-check { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--ss-line2); box-sizing: border-box; color: #fff; }
+.ss-circuit[aria-pressed="true"] .ss-check { background: var(--ss-red); border-color: var(--ss-red); }
+
+.ss-track { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ss-circuit .ss-track { width: 100%; height: 92px; margin: 10px 0 12px; color: rgba(var(--ink), 0.28); transition: color 150ms ease; }
+.ss-circuit:hover .ss-track { color: rgba(var(--ink), 0.45); }
+.ss-circuit[aria-pressed="true"] .ss-track { color: var(--hub-t1); }
+.ss-circuit-name { font-family: 'Formula1-Bold', sans-serif; font-size: 14px; line-height: 1.25; }
+.ss-circuit-sub { font-size: 11px; color: var(--hub-t3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-circuit-meta { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ss-line); font-size: 11px; color: var(--hub-t2); }
+.ss-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--hub-t3); }
+.ss-pips { display: inline-flex; gap: 2px; margin-left: auto; }
+.ss-pips i { width: 4px; height: 10px; border-radius: 1px; background: var(--ss-line2); }
+.ss-pips i[data-on] { background: var(--hub-t2); }
+
+.ss-tag { display: inline-block; padding: 2px 6px; border-radius: 4px; background: rgba(var(--ink), 0.08); font-family: 'Formula1-Bold', sans-serif; font-size: 10px; color: var(--hub-t2); line-height: 1.3; }
+
+/* ── Forecast ───────────────────────────────────────────────────── */
+.ss-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 32px; }
+.ss-stat { display: flex; flex-direction: column; padding: 16px 18px; background: var(--hub-surf); border: 1px solid var(--ss-line); border-radius: 12px; }
+.ss-stat span { font-size: 12px; color: var(--hub-t2); }
+.ss-stat b { font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: 32px; line-height: 1; margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
+.ss-stat small { font-size: 11px; color: var(--hub-t3); }
+.t-podium { color: var(--ss-podium); } .t-points { color: var(--ss-points); } .t-back { color: var(--ss-back); }
+
+.ss-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.ss-type { padding: 14px 16px; background: var(--hub-surf); border: 1px solid var(--ss-line); border-radius: 12px; }
+.ss-type-head { display: flex; justify-content: space-between; align-items: baseline; font-family: 'Formula1-Bold', sans-serif; font-size: 13px; }
+.ss-type-head small { font-family: 'Formula1-Regular', sans-serif; font-size: 11px; color: var(--hub-t3); }
+.ss-type-val { font-family: 'Formula1-Bold', sans-serif; font-size: 20px; margin: 10px 0 8px; font-variant-numeric: tabular-nums; }
+.ss-type-bar { height: 4px; border-radius: 2px; background: var(--ss-line); overflow: hidden; }
+.ss-type-bar i { display: block; height: 100%; border-radius: 2px; background: var(--hub-t2); }
+[data-tier="podium"] { color: var(--ss-podium); }
+[data-tier="back"] { color: var(--ss-back); }
+.ss-type-bar i[data-tier="podium"] { background: var(--ss-podium); }
+.ss-type-bar i[data-tier="points"] { background: var(--hub-t1); }
+.ss-type-bar i[data-tier="back"] { background: var(--hub-t3); }
+
+.ss-rounds { background: var(--hub-surf); border: 1px solid var(--ss-line); border-radius: 14px; overflow: hidden; }
+.ss-round {
+  display: grid; grid-template-columns: 36px 40px minmax(160px, 1.4fr) 90px minmax(180px, 1.6fr) 96px;
+  align-items: center; gap: 12px; padding: 8px 20px; min-height: 52px;
+}
+.ss-round + .ss-round { border-top: 1px solid var(--ss-line); }
+.ss-round:not(.ss-round-head):hover { background: var(--ss-fill); }
+.ss-round-head { min-height: 40px; font-size: 11px; color: var(--hub-t3); background: var(--ss-fill); }
+.ss-round-head small { margin-left: 6px; color: var(--hub-t3); opacity: 0.8; }
+.ss-round-n { font-family: 'Formula1-Bold', sans-serif; font-size: 13px; color: var(--hub-t3); font-variant-numeric: tabular-nums; }
+.ss-track-sm { width: 32px; height: 32px; color: rgba(var(--ink), 0.55); stroke-width: 1.5; }
+.ss-round-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; font-family: 'Formula1-Bold', sans-serif; font-size: 14px; }
+.ss-round-name small { flex-basis: 100%; font-family: 'Formula1-Regular', sans-serif; font-size: 11px; color: var(--hub-t3); margin-top: 1px; }
+.ss-round-type { font-size: 12px; color: var(--hub-t2); }
+.ss-col-end { text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+.ss-col-end b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 16px; font-variant-numeric: tabular-nums; }
+.ss-col-end small { font-size: 11px; color: var(--hub-t2); }
+.ss-col-end small[data-tier="podium"] { color: var(--ss-podium); }
+.ss-col-end small[data-tier="back"] { color: var(--hub-t3); }
+
+.ss-scale { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; align-items: center; }
+.ss-scale i { height: 6px; border-radius: 2px; background: var(--ss-line); }
+.ss-scale i[data-zone="podium"] { background: color-mix(in srgb, var(--ss-podium) 16%, transparent); }
+.ss-scale i[data-zone="points"] { background: rgba(var(--ink), 0.12); }
+.ss-scale i[data-hit] { height: 14px; background: var(--hub-t1); }
+.ss-scale i[data-hit="podium"] { background: var(--ss-podium); }
+.ss-scale i[data-hit="back"] { background: var(--hub-t2); }
+
+/* ── Sticky action bar ──────────────────────────────────────────── */
+.ss-bar {
+  position: sticky; bottom: 0; z-index: 5; margin: 8px -32px 0; padding: 16px 32px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, rgba(var(--bg-rgb), 0), rgba(var(--bg-rgb), 0.92) 28%);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.ss-bar-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 16px; border-top: 1px solid var(--ss-line); }
+.ss-bar-summary { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--hub-t2); }
+.ss-bar-summary b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: var(--hub-t1); }
+.ss-bar-actions { display: flex; gap: 8px; }
+.ss-warn { font-family: 'Formula1-Bold', sans-serif; color: var(--hub-warn); }
+
+/* ── Small screens ──────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .ss-root { padding: 24px 16px 0; }
+  .ss-bar { margin: 8px -16px 0; padding-left: 16px; padding-right: 16px; }
+  .ss-head-row { flex-direction: column; align-items: stretch; gap: 16px; }
+  .ss-count { text-align: left; }
+  .ss-lengths, .ss-stats { grid-template-columns: 1fr 1fr; }
+  .ss-param { flex-direction: column; align-items: stretch; gap: 10px; }
+  .ss-seg { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+  .ss-round { grid-template-columns: 28px 1fr 56px; padding: 10px 14px; }
+  .ss-round > :nth-child(2), .ss-round > :nth-child(4), .ss-round .ss-col-scale { display: none; }
+  .ss-bar-summary { display: none; }
+  .ss-bar-inner { justify-content: flex-end; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-root * { transition: none !important; }
+}
+
+/* Returning / former circuits */
+.ss-toolbar-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.ss-tag[data-kind="classic"] { background: rgba(var(--ink), 0.04); border: 1px solid var(--ss-line); font-family: 'Formula1-Regular', sans-serif; }
+.ss-track-none { stroke-width: 1.5; opacity: 0.7; }

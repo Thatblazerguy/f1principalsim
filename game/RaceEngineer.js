@@ -32,7 +32,7 @@ import {
   tyreLife,
   chooseNextCompound,
   DRY_COMPOUNDS,
-  PIT_LOSS_BASE,
+  pitLossOf,
 } from "./paceModel.js";
 import { adviseLiveCar } from "./strategy/strategyModel.js";
 
@@ -229,6 +229,8 @@ export class RaceEngineer {
    * the best compound. Returns the best option plus how much it's worth.
    */
   evaluatePit(car, lapsLeft) {
+    const locked = this.lockedPlanCall(car, lapsLeft);
+    if (locked) return locked;
     const e = this.engine;
     const profile = car.profile;
     const startLap = Math.max(1, car.lap);
@@ -243,7 +245,7 @@ export class RaceEngineer {
       const half = Math.ceil(laps / 2);
       return {
         cost: stintTime(profile, next, 0, half, { ...opts, startLap: atLap })
-          + PIT_LOSS_BASE
+          + pitLossOf(profile)
           + stintTime(profile, next, 0, laps - half, { ...opts, startLap: atLap + half }),
         next,
         stops: 2,
@@ -259,7 +261,7 @@ export class RaceEngineer {
       for (let k = 0; k <= maxK; k++) {
         const before = k > 0 ? stintTime(profile, car.tireCompound, car.tyreAge, k, { ...opts, startLap }) : 0;
         const rest = restCost(lapsLeft - k, startLap + k, car.usedCompounds);
-        options.push({ k, cost: before + PIT_LOSS_BASE + rest.cost, next: rest.next, stops: rest.stops });
+        options.push({ k, cost: before + pitLossOf(profile) + rest.cost, next: rest.next, stops: rest.stops });
       }
     }
     if (options.length === 0) return { action: "stay", gain: 0 };
@@ -284,6 +286,34 @@ export class RaceEngineer {
     };
   }
 
+  /**
+   * The player's locked pre-race plan, as a pit plan: box on the planned lap
+   * for the planned compound. Dropped (back to the live planner) once the
+   * plan is used up or the tyres are past the cliff and the plan says stay out.
+   */
+  lockedPlanCall(car, lapsLeft) {
+    const lp = car.lockedPlan;
+    if (!lp || !lp.pitLaps.length) return null;
+    const life = tyreLife(car.profile, car.tireCompound);
+    const cur = Math.max(1, Math.floor(car.distance) + 1);
+    const next = lp.pitLaps[0];
+    const k = next - cur;
+    if (car.tyreAge > life * 1.25 && k > 1) return null; // tyres gone: let the planner react
+    const compound = car.plan?.[car.planIdx + 1] || this.nextCompoundFor(car, Math.ceil(lapsLeft));
+    return {
+      action: k <= 0 ? "box" : "window",
+      inLaps: Math.max(0, k),
+      onLap: next,
+      compound,
+      totalStops: lp.pitLaps.length,
+      gain: 0,
+      vs: "the locked plan",
+      mustStop: !this.engine.isWet && new Set(car.usedCompounds.filter((c) => DRY_COMPOUNDS.includes(c))).size < 2,
+      boxNowCost: null,
+      locked: true,
+    };
+  }
+
   /** Where we'd come out if we boxed this lap. */
   rejoinEstimate(car, position) {
     const e = this.engine;
@@ -292,16 +322,17 @@ export class RaceEngineer {
       .filter((c) => !c.retired && c !== car && c.distance < car.distance)
       .map((c) => ({ c, gap: this.gap(car, c, lapTime) }))
       .sort((a, b) => a.gap - b.gap);
-    const lost = behindUs.filter((x) => x.gap < PIT_LOSS_BASE);
+    const pitLoss = pitLossOf(car.profile);
+    const lost = behindUs.filter((x) => x.gap < pitLoss);
     const rejoinPos = position + lost.length;
     const justAhead = lost[lost.length - 1];
     const justBehind = behindUs[lost.length];
     return {
       position: rejoinPos,
       behindCar: justAhead ? justAhead.c.driver.name : null,
-      gapToCarAhead: justAhead ? PIT_LOSS_BASE - justAhead.gap : null,
+      gapToCarAhead: justAhead ? pitLoss - justAhead.gap : null,
       aheadOfCar: justBehind ? justBehind.c.driver.name : null,
-      gapToCarBehind: justBehind ? justBehind.gap - PIT_LOSS_BASE : null,
+      gapToCarBehind: justBehind ? justBehind.gap - pitLoss : null,
     };
   }
 
@@ -324,7 +355,7 @@ export class RaceEngineer {
       const pitting = c.pitStopStatus === "Pitting" ? c.pitTimer : 0;
       // Underlying car+driver pace only: compound and tyre-age gaps even out over a stint
       const pace = c.profile.staticDelta - leader.profile.staticDelta;
-      return { id: c.id, t: behindLeader + stopsLeft * PIT_LOSS_BASE + pitting + pace * lapsLeft };
+      return { id: c.id, t: behindLeader + stopsLeft * pitLossOf(c.profile) + pitting + pace * lapsLeft };
     }).sort((a, b) => a.t - b.t);
     return scores.findIndex((s) => s.id === car.id) + 1;
   }
@@ -347,15 +378,15 @@ export class RaceEngineer {
       if (pitPlan.action === "box") {
         calls.push({
           id: "box", priority: 1, kind: "strategy",
-          title: `Box this lap for ${pitPlan.compound}`,
-          detail: `${pitPlan.gain > 0.3 ? `Worth ${pitPlan.gain.toFixed(1)}s over ${pitPlan.vs}. ` : ""}Rejoin P${rejoin.position}${rejoin.behindCar ? ` behind ${lastName(rejoin.behindCar)}` : " in clear air"}.`,
+          title: `Box this lap for ${pitPlan.compound}${pitPlan.locked ? " (planned stop)" : ""}`,
+          detail: `${pitPlan.locked ? "As per the locked race strategy. " : ""}${pitPlan.gain > 0.3 ? `Worth ${pitPlan.gain.toFixed(1)}s over ${pitPlan.vs}. ` : ""}Rejoin P${rejoin.position}${rejoin.behindCar ? ` behind ${lastName(rejoin.behindCar)}` : " in clear air"}.`,
           command: { type: "PIT", value: pitPlan.compound }, actionLabel: "Box now",
         });
       } else if (pitPlan.action === "window") {
         calls.push({
           id: "window", priority: pitPlan.inLaps <= 3 ? 2 : 4, kind: "strategy",
           title: `Box in ${pitPlan.inLaps} ${pitPlan.inLaps === 1 ? "lap" : "laps"} (lap ${pitPlan.onLap}) for ${pitPlan.compound}`,
-          detail: `${pitPlan.mustStop ? "We still owe a stop on a second compound. " : ""}${pitPlan.totalStops > 1 ? "Two more stops planned. " : ""}${pitPlan.boxNowCost != null && pitPlan.boxNowCost > 0.2 ? `Boxing now would cost ${pitPlan.boxNowCost.toFixed(1)}s.` : "Window is open if we need to react."}`,
+          detail: `${pitPlan.locked ? "Locked race strategy. " : ""}${pitPlan.mustStop ? "We still owe a stop on a second compound. " : ""}${pitPlan.totalStops > 1 ? `${pitPlan.totalStops === 2 ? "Two" : "Three"} more stops planned. ` : ""}${pitPlan.boxNowCost != null && pitPlan.boxNowCost > 0.2 ? `Boxing now would cost ${pitPlan.boxNowCost.toFixed(1)}s.` : "Window is open if we need to react."}`,
           // Only offer a one-click stop when the window is close
           command: pitPlan.inLaps <= 3 ? { type: "PIT", value: pitPlan.compound } : null, actionLabel: "Box now",
         });
@@ -543,8 +574,13 @@ export class RaceEngineer {
     const e = this.engine;
     if (!e.neutralisation || lapsLeft <= 5 || car.tyreAge < 6) return null;
     const mustStop = !e.isWet && new Set(car.usedCompounds.filter((c) => DRY_COMPOUNDS.includes(c))).size < 2;
-    if (!mustStop && car.tyreAge < life * 0.4) return null;
-    const compound = this.nextCompoundFor(car, Math.ceil(lapsLeft));
+    const lp = car.lockedPlan;
+    if (lp && lp.pitLaps.length) {
+      // Locked plan: take the cheap stop only if the planned one is inside its safety-car window
+      const cur = Math.max(1, Math.floor(car.distance) + 1);
+      if (lp.pitLaps[0] - cur > lp.scWindow) return null;
+    } else if (!mustStop && car.tyreAge < life * 0.4) return null;
+    const compound = (lp && car.plan?.[car.planIdx + 1]) || this.nextCompoundFor(car, Math.ceil(lapsLeft));
     return {
       id: "sc-box", priority: 1, kind: "strategy",
       title: `${e.neutralisation === "SC" ? "Safety car" : "VSC"}: box now for ${compound}`,
@@ -582,7 +618,8 @@ export class RaceEngineer {
     if (car.pitStopStatus !== "None") return;
     const scBox = b.calls.find((c) => c.id === "sc-box");
     if (scBox) { this.apply(car.id, scBox); return; }
-    const modelRunsPits = this.strategyBrain === "model" && b.strategyModel && !this.engine.neutralisation;
+    // A locked pre-race plan runs the stops; the strategy model still advises
+    const modelRunsPits = this.strategyBrain === "model" && b.strategyModel && !this.engine.neutralisation && !car.lockedPlan?.pitLaps?.length;
     if (modelRunsPits && b.strategyModel.best.id === "box_0") {
       const lapsLeft = Math.max(0, this.engine.totalLaps - car.distance);
       this.apply(car.id, { command: { type: "PIT", value: this.nextCompoundFor(car, Math.ceil(lapsLeft)) } });

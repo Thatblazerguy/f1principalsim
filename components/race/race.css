@@ -473,3 +473,8 @@ html[data-theme="light"] .rc-root { --ty-soft: #d6363c; --ty-medium: #c49a12; --
 @media (prefers-reduced-motion: reduce) {
   .rc-flag.is-green, .rc-mk-ring, .rc-mk.is-pass .rc-mk-pass, .rc-row.is-flash-up > button, .rc-row.is-flash-down > button { animation: none; }
 }
+
+/* race engineer toggle (pit wall header) */
+.rc-engbtn { height: 28px; padding: 0 9px; font-size: 11.5px; }
+.rc-engbtn.is-on { background: var(--hub-t1); color: var(--hub-bg); border-color: var(--hub-t1); }
+.rc-engbadge { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--hub-warn); color: #111; font-size: 10px; }

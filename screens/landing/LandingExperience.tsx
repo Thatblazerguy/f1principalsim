@@ -8,6 +8,7 @@ import { HUB, btn, btnClass, tyreDot } from '../../components/HubLayout.tsx';
 import { story, SECTIONS, local, smooth, window01, TYRE } from './story';
 import { PitWallPreview } from './PitWallPreview';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
+import { isDesktop } from '../../lib/desktop.js';
 
 // Landing CTAs use the LiquidButton component directly; the rest of the app gets the same look through btn()/btnClass().
 const CTA_PRIMARY = 'rounded-full bg-primary/80 text-white hover:bg-primary/90';
@@ -266,7 +267,8 @@ export function LandingExperience({ onEnter, onFIA }: { onEnter: () => void; onF
         <nav>
           <button className={btnClass('ghost', 'hide-on-mobile')} style={nav} onClick={() => scrollTo('lx-engineering')}>Simulation</button>
           <button className={btnClass('ghost', 'hide-on-mobile')} style={nav} onClick={onFIA}>FIA mode</button>
-          <button className={btnClass('ghost')} style={{ ...nav, color: HUB.textPrimary }} onClick={onEnter}>Log in</button>
+          {/* The Mac app plays offline with no accounts, so there is nothing to log in to. */}
+          {!isDesktop && <button className={btnClass('ghost')} style={{ ...nav, color: HUB.textPrimary }} onClick={onEnter}>Log in</button>}
         </nav>
       </header>
 

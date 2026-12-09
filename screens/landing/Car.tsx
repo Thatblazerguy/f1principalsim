@@ -125,18 +125,88 @@ function Wheel({ x, z, radius, width, compound, m }: { x: number; z: number; rad
   );
 }
 
+/** Concrete livery colours per zone (utils/teamBranding.js resolveLivery). */
+export type CarLivery = {
+  body: string; nose: string; frontWing: string; sidepods: string; engineCover: string; rearWing: string; halo: string;
+  accent: string; pinstripe?: string | null; stripe?: string | null; shards?: string | null; fade?: string | null;
+  carbon?: Partial<Record<string, boolean>>;
+};
+
+function paintMaterial(color: string) {
+  return new THREE.MeshPhysicalMaterial({ color, roughness: 0.26, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05 });
+}
+
+/** One gloss material per livery zone; bare-carbon zones keep the weave. */
+function useLiveryMaterials(livery: CarLivery | null | undefined, m: Mats) {
+  const key = livery ? JSON.stringify(livery) : '';
+  return useMemo(() => {
+    if (!livery) return null;
+    const zone = (id: keyof CarLivery & string) => (livery.carbon?.[id] ? m.carbon : paintMaterial(livery[id] as string));
+    return {
+      body: zone('body'), nose: zone('nose'), frontWing: zone('frontWing'), sidepods: zone('sidepods'),
+      engineCover: zone('engineCover'), rearWing: zone('rearWing'),
+      halo: livery.carbon?.halo ? m.titanium : new THREE.MeshPhysicalMaterial({ color: livery.halo, roughness: 0.3, metalness: 0.6, clearcoat: 1 }),
+      accent: new THREE.MeshPhysicalMaterial({ color: livery.pinstripe || livery.accent, roughness: 0.3, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }),
+      stripe: livery.stripe ? paintMaterial(livery.stripe) : null,
+      shards: livery.shards ? paintMaterial(livery.shards) : null,
+      fade: livery.fade ? paintMaterial(livery.fade) : null,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, m]);
+}
+type LiveryMats = NonNullable<ReturnType<typeof useLiveryMaterials>>;
+
+/** A flat band laid along the car between two side-profile points. */
+function Band({ a, b, z = 0, w, t = 0.006, mat }: { a: [number, number]; b: [number, number]; z?: number; w: number; t?: number; mat: THREE.Material }) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  return (
+    <mesh material={mat} position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z]} rotation={[0, 0, Math.atan2(dy, dx)]}>
+      <boxGeometry args={[Math.hypot(dx, dy), t, w]} />
+    </mesh>
+  );
+}
+
+/** Pattern details: a centre racing stripe, sidepod shards, or a fade band. */
+function LiveryDetails({ livery, L }: { livery: CarLivery; L: LiveryMats }) {
+  const spine: [number, number][] = [[2.93, 0.212], [2.4, 0.316], [1.5, 0.476], [0.62, 0.612]];
+  const cover: [number, number][] = [[-0.16, 0.99], [-0.45, 1.026], [-1.1, 0.806], [-1.9, 0.566]];
+  return (
+    <group>
+      {L.stripe && [...spine.slice(1).map((p, i) => [spine[i], p]), ...cover.slice(1).map((p, i) => [cover[i], p])].map(([a, b], i) => (
+        <Band key={`s${i}`} a={a as [number, number]} b={b as [number, number]} w={0.16} mat={L.stripe!} />
+      ))}
+      {L.shards && [-1, 1].map(s => (
+        <group key={s}>
+          <Band a={[0.38, 0.3]} b={[-0.5, 0.56]} z={s * 0.655} w={0.004} t={0.07} mat={L.shards!} />
+          <Band a={[0.1, 0.24]} b={[-1.1, 0.46]} z={s * 0.655} w={0.004} t={0.04} mat={L.shards!} />
+        </group>
+      ))}
+      {L.fade && [0, 1, 2].map(i => (
+        <Band key={`f${i}`} a={[1.25 - i * 0.18, 0.5 - i * 0.02]} b={[0.95 - i * 0.18, 0.55 - i * 0.02]} z={0} w={0.44 - i * 0.07} t={0.004} mat={L.fade!} />
+      ))}
+      {livery.pinstripe && [-1, 1].map(s => (
+        <Band key={`p${s}`} a={[2.5, 0.29]} b={[0.7, 0.55]} z={s * 0.235} w={0.012} t={0.012} mat={L.accent} />
+      ))}
+    </group>
+  );
+}
+
 export interface CarHandles { drs: THREE.Group | null }
 
 export type CarPart = 'frontWing' | 'rearWing' | 'floor' | 'sidepods' | 'suspension' | 'powerUnit';
 
-export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<THREE.Group | null>; compound?: 'soft' | 'medium' | 'hard'; upgraded?: Partial<Record<CarPart, boolean>> }>(
-  function ProceduralCar({ drsRef, compound = 'soft', upgraded = {} }, ref) {
+export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<THREE.Group | null>; compound?: 'soft' | 'medium' | 'hard'; upgraded?: Partial<Record<CarPart, boolean>>; livery?: CarLivery | null }>(
+  function ProceduralCar({ drsRef, compound = 'soft', upgraded = {}, livery = null }, ref) {
     const m = useCarMaterials();
-    const fw = upgraded.frontWing ? m.spec : m.carbon;
-    const rw = upgraded.rearWing ? m.spec : m.carbon;
+    const L = useLiveryMaterials(livery, m);
+    const fw = upgraded.frontWing ? m.spec : L?.frontWing ?? m.carbon;
+    const rw = upgraded.rearWing ? m.spec : L?.rearWing ?? m.carbon;
     const fl = upgraded.floor ? m.spec : m.carbon;
-    const sp = upgraded.sidepods ? m.spec : m.paint;
-    const pu = upgraded.powerUnit ? m.spec : m.carbon;
+    const sp = upgraded.sidepods ? m.spec : L?.sidepods ?? m.paint;
+    const pu = upgraded.powerUnit ? m.spec : L?.engineCover ?? m.carbon;
+    const body = L?.body ?? m.paint;
+    const acc = L?.accent ?? m.red;
+    const haloM = L?.halo ?? m.titanium;
 
     const geos = useMemo(() => {
       // Survival cell + nose, one smooth side profile
@@ -158,7 +228,9 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
       const rEnd = profileGeometry([[-2.1, 0.32], [-2.95, 0.3], [-3.0, 1.18], [-2.35, 1.2], [-2.15, 0.9]], 0.03, 0.006);
       // Halo
       const halo = new THREE.TorusGeometry(0.34, 0.032, 12, 40, Math.PI * 1.15);
-      return { tub, cover, pod, fin, fEnd, rEnd, halo };
+      // Nose cone shell, painted separately when a livery is set
+      const nose = profileGeometry([[2.97, 0.198], [2.4, 0.307], [1.5, 0.468], [1.38, 0.49], [1.38, 0.15], [1.6, 0.152], [2.6, 0.142]], 0.476, 0.08);
+      return { tub, cover, pod, fin, fEnd, rEnd, halo, nose };
     }, []);
 
     const susp = upgraded.suspension ? m.specMetal : m.titanium;
@@ -173,15 +245,16 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
         </mesh>
         {/* edge wings of the floor */}
         {[-1, 1].map(s => (
-          <mesh key={s} material={m.red} position={[-0.6, 0.11, s * 0.72]}>
+          <mesh key={s} material={acc} position={[-0.6, 0.11, s * 0.72]}>
             <boxGeometry args={[2.6, 0.012, 0.03]} />
           </mesh>
         ))}
 
         {/* tub + nose */}
-        <mesh geometry={geos.tub} material={m.paint} castShadow />
-        {/* red nose stripe */}
-        <mesh material={m.red} position={[1.6, 0.47, 0]} rotation={[0, 0, -0.16]}>
+        <mesh geometry={geos.tub} material={body} castShadow />
+        {L && <mesh geometry={geos.nose} material={L.nose} castShadow />}
+        {/* nose stripe */}
+        <mesh material={acc} position={[1.6, 0.47, 0]} rotation={[0, 0, -0.16]}>
           <boxGeometry args={[1.9, 0.01, 0.08]} />
         </mesh>
         {/* cockpit opening */}
@@ -192,10 +265,10 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
         <mesh material={m.matte} position={[0.35, 0.68, 0]}>
           <boxGeometry args={[0.06, 0.1, 0.24]} />
         </mesh>
-        <mesh material={m.paint} position={[-0.05, 0.74, 0]}>
+        <mesh material={body} position={[-0.05, 0.74, 0]}>
           <sphereGeometry args={[0.13, 24, 16]} />
         </mesh>
-        <mesh material={m.red} position={[0.04, 0.76, 0]}>
+        <mesh material={acc} position={[0.04, 0.76, 0]}>
           <boxGeometry args={[0.06, 0.03, 0.2]} />
         </mesh>
 
@@ -204,18 +277,18 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
         <mesh material={m.matte} position={[-0.14, 0.9, 0]} rotation={[0, 0, Math.PI / 2]}>
           <cylinderGeometry args={[0.1, 0.13, 0.04, 24]} />
         </mesh>
-        <mesh geometry={geos.fin} material={m.paint} castShadow />
-        <mesh material={m.red} position={[-1.45, 0.86, 0]} rotation={[0, 0, -0.25]}>
+        <mesh geometry={geos.fin} material={L ? pu : m.paint} castShadow />
+        <mesh material={acc} position={[-1.45, 0.86, 0]} rotation={[0, 0, -0.25]}>
           <boxGeometry args={[0.9, 0.05, 0.024]} />
         </mesh>
         {/* T-cam */}
-        <mesh material={m.red} position={[-0.32, 1.06, 0]}>
+        <mesh material={acc} position={[-0.32, 1.06, 0]}>
           <boxGeometry args={[0.12, 0.035, 0.1]} />
         </mesh>
 
         {/* halo */}
-        <mesh geometry={geos.halo} material={m.titanium} position={[0.02, 0.86, 0]} rotation={[Math.PI / 2, 0, -Math.PI * 0.075 + Math.PI]} castShadow />
-        <Strut from={[0.36, 0.67, 0]} to={[0.33, 0.86, 0]} r={0.025} mat={m.titanium} />
+        <mesh geometry={geos.halo} material={haloM} position={[0.02, 0.86, 0]} rotation={[Math.PI / 2, 0, -Math.PI * 0.075 + Math.PI]} castShadow />
+        <Strut from={[0.36, 0.67, 0]} to={[0.33, 0.86, 0]} r={0.025} mat={haloM} />
 
         {/* sidepods + mirrors */}
         {[-1, 1].map(s => (
@@ -224,11 +297,11 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
             <mesh material={m.matte} position={[0.46, 0.42, 0]}>
               <boxGeometry args={[0.04, 0.32, 0.34]} />
             </mesh>
-            <mesh material={m.red} position={[0.0, 0.62, s * 0.18]} rotation={[0, 0, -0.12]}>
+            <mesh material={acc} position={[0.0, 0.62, s * 0.18]} rotation={[0, 0, -0.12]}>
               <boxGeometry args={[0.9, 0.012, 0.03]} />
             </mesh>
-            <Strut from={[0.45, 0.6, s * 0.05]} to={[0.42, 0.76, s * 0.16]} r={0.012} mat={m.paint} />
-            <mesh material={m.paint} position={[0.42, 0.77, s * 0.2]}>
+            <Strut from={[0.45, 0.6, s * 0.05]} to={[0.42, 0.76, s * 0.16]} r={0.012} mat={body} />
+            <mesh material={body} position={[0.42, 0.77, s * 0.2]}>
               <boxGeometry args={[0.06, 0.06, 0.14]} />
             </mesh>
           </group>
@@ -240,7 +313,7 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
             <boxGeometry args={[0.42, 0.022, 1.92]} />
           </mesh>
           {[0, 1, 2].map(i => (
-            <mesh key={i} material={i === 2 ? m.red : fw} position={[2.68 - i * 0.07, 0.16 + i * 0.05, 0]} rotation={[0, 0, 0.18 + i * 0.12]} castShadow>
+            <mesh key={i} material={i === 2 ? acc : fw} position={[2.68 - i * 0.07, 0.16 + i * 0.05, 0]} rotation={[0, 0, 0.18 + i * 0.12]} castShadow>
               <boxGeometry args={[0.2 - i * 0.03, 0.014, 1.88 - i * 0.14]} />
             </mesh>
           ))}
@@ -254,7 +327,7 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
           {[-1, 1].map(s => (
             <group key={s}>
               <mesh geometry={geos.rEnd} material={rw} position={[0, 0, s * 0.52]} castShadow />
-              <mesh material={m.red} position={[-2.98, 0.74, s * 0.535]} rotation={[0, 0, 0.03]}>
+              <mesh material={acc} position={[-2.98, 0.74, s * 0.535]} rotation={[0, 0, 0.03]}>
                 <boxGeometry args={[0.03, 0.86, 0.012]} />
               </mesh>
             </group>
@@ -263,10 +336,10 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
             <boxGeometry args={[0.46, 0.028, 1.02]} />
           </mesh>
           <group ref={drsRef as any} position={[-2.42, 1.04, 0]}>
-            <mesh material={m.paint} position={[-0.17, 0.05, 0]} rotation={[0, 0, 0.42]} castShadow>
+            <mesh material={L ? rw : m.paint} position={[-0.17, 0.05, 0]} rotation={[0, 0, 0.42]} castShadow>
               <boxGeometry args={[0.36, 0.022, 1.02]} />
             </mesh>
-            <mesh material={m.red} position={[-0.33, 0.12, 0]} rotation={[0, 0, 0.42]}>
+            <mesh material={acc} position={[-0.33, 0.12, 0]} rotation={[0, 0, 0.42]}>
               <boxGeometry args={[0.03, 0.024, 1.02]} />
             </mesh>
           </group>
@@ -297,6 +370,8 @@ export const ProceduralCar = forwardRef<THREE.Group, { drsRef?: React.RefObject<
             <Strut from={[-2.0, 0.24, s * 0.22]} to={[-1.78, 0.27, s * 0.82]} mat={susp} />
           </group>
         ))}
+
+        {L && <LiveryDetails livery={livery!} L={L} />}
 
         {/* wheels */}
         <Wheel x={1.76} z={0.86} radius={0.36} width={0.34} compound={compound} m={m} />

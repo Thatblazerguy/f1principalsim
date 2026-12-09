@@ -1,3 +1,4 @@
+import { playerMarkerColor, playerSecondaryMarker } from '../../utils/brandRegistry.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { niceScale, useScrub, useWidth } from '../dashboard/chartKit.tsx';
@@ -7,7 +8,7 @@ type Metric = 'points' | 'position';
 
 // Rivals get distinct neutral-leaning hues; the player's entries are always red.
 const PALETTE = ['#ededed', '#4a8fe0', '#d9a43a', '#4cc38a', '#b48ef0', '#5fd0d0', '#e88fb4', '#9aa0a6'];
-const PLAYER = ['#E10600', '#ff8a85'];
+const playerColors = () => [playerMarkerColor(), playerSecondaryMarker()];
 const MAX_SELECTED = 8;
 const PAD = { l: 44, r: 20, t: 16, b: 30 };
 
@@ -45,7 +46,7 @@ export function ProgressionChart({ champ, height = 280, initialMode = 'drivers' 
     let p = 0, o = 0;
     for (const n of chosen) {
       const isP = rows.find((r: any) => r.name === n)?.isPlayer;
-      map[n] = isP ? PLAYER[Math.min(p++, PLAYER.length - 1)] : PALETTE[o++ % PALETTE.length];
+      map[n] = isP ? playerColors()[Math.min(p++, 1)] : PALETTE[o++ % PALETTE.length];
     }
     return map;
   }, [chosen.join('|'), mode]);

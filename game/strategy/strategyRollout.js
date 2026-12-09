@@ -36,7 +36,9 @@ import {
   gaussian,
   clamp,
   DRY_COMPOUNDS,
-  PIT_LOSS_BASE,
+  pitLossOf,
+  SC_PIT_FACTOR,
+  VSC_PIT_FACTOR,
 } from "../paceModel.js";
 import { mulberry32 } from "../setup/carSetup.js";
 
@@ -75,7 +77,7 @@ function cloneSnapshot(snapshot) {
 }
 
 /** Live-engine AI rule: pit near the end of tyre life, or late if the two-compound rule isn't met yet. */
-function aiWantsToPit(car, lap, totalLaps, isWet) {
+export function aiWantsToPit(car, lap, totalLaps, isWet) {
   const lapsLeft = totalLaps - lap;
   if (lapsLeft <= 2) return false;
   const life = tyreLife(car.profile, car.compound);
@@ -89,20 +91,33 @@ function aiWantsToPit(car, lap, totalLaps, isWet) {
 /**
  * Advance the snapshot by one lap. `decide(car, lap)` returns true if the car
  * pits this lap. Mutates `snap`.
+ *
+ * Optional extras (used by the pre-race strategy generator, ignored when
+ * absent so the strategy model's training data is unchanged):
+ *   snap.neutral   "SC" | "VSC" for this lap: no passing or dirty air, slow
+ *                  laps, cheaper stops, and a safety car bunches the field
+ *                  (same factors as the quick sim)
+ *   car.plan       compound per stint; a stop fits the next planned compound
+ *   snap.leaderTime accumulates the leader's race time, so absolute race
+ *                  time is leaderTime + car.time
  */
 export function stepLap(snap, rng, decide) {
   const lap = snap.lap + 1; // the lap being driven
   const cars = snap.cars;   // ordered by `time` (gap to leader at the line)
   const difficulty = snap.difficulty;
+  const neutral = snap.neutral || null;
+  const pitFactor = neutral === "SC" ? SC_PIT_FACTOR : neutral === "VSC" ? VSC_PIT_FACTOR : 1;
 
   const results = cars.map((car, i) => {
     const pitting = decide(car, lap);
     const base = expectedLapTime(car.profile, { compound: car.compound, tyreAge: car.tyreAge, lap, totalLaps: snap.totalLaps });
     let t = base + clamp(gaussian(rng) * car.profile.noiseSigma, -2.5 * car.profile.noiseSigma, 2.5 * car.profile.noiseSigma);
-    if (rng() < car.profile.mistakeChance) t += 1 + rng() * 2;
+    if (rng() < car.profile.mistakeChance && !neutral) t += 1 + rng() * 2;
     const ahead = cars[i - 1];
-    if (ahead) t += dirtyAirPenalty(car.time - ahead.time, difficulty);
-    if (pitting) t += PIT_LOSS_BASE + rng() * 1.5;
+    if (ahead && !neutral) t += dirtyAirPenalty(car.time - ahead.time, difficulty);
+    if (neutral === "SC") t = Math.max(t, car.profile.baseTime * 1.35);
+    else if (neutral === "VSC") t *= 1.3;
+    if (pitting) t += pitLossOf(car.profile) * pitFactor + rng() * 1.5;
     return { car, base, newTime: car.time + t, pitting };
   });
 
@@ -112,6 +127,7 @@ export function stepLap(snap, rng, decide) {
     const a = results[i - 1];
     if (r.newTime >= a.newTime) continue;
     if (a.pitting || r.pitting) continue; // in-lap traffic doesn't fight
+    if (neutral) { r.newTime = a.newTime + HOLD_GAP; continue; } // no passing under SC / VSC
     const edge = a.base - r.base;
     let passed = false;
     if (edge > 0) {
@@ -134,7 +150,9 @@ export function stepLap(snap, rng, decide) {
     car.time = r.newTime;
     if (r.pitting) {
       const lapsLeft = snap.totalLaps - lap;
-      const next = chooseNextCompound(car.profile, lapsLeft, car.usedCompounds, { lap, totalLaps: snap.totalLaps });
+      const planned = car.plan ? car.plan[(car.planIdx ?? 0) + 1] : null;
+      if (car.plan) car.planIdx = (car.planIdx ?? 0) + 1;
+      const next = planned || chooseNextCompound(car.profile, lapsLeft, car.usedCompounds, { lap, totalLaps: snap.totalLaps });
       car.compound = next;
       car.tyreAge = 0;
       car.stops += 1;
@@ -144,8 +162,16 @@ export function stepLap(snap, rng, decide) {
     }
   }
   cars.sort((x, y) => x.time - y.time);
+  if (neutral === "SC") {
+    // The safety car bunches the field: gaps shrink to ~35%, order is kept
+    for (let i = 1; i < cars.length; i++) {
+      const gap = cars[i].time - cars[i - 1].time;
+      cars[i].time = cars[i - 1].time + Math.max(0.6, gap * 0.35);
+    }
+  }
   const leader = cars[0].time;
   cars.forEach((c) => { c.time -= leader; });
+  if (snap.leaderTime != null) snap.leaderTime += leader;
   snap.lap = lap;
 }
 
@@ -220,13 +246,13 @@ export function timeOnlyCosts(snapshot, carId) {
     const atLap = snapshot.lap + 1 + action.k;
     const rest = lapsLeft - action.k;
     const next = chooseNextCompound(car.profile, rest, car.usedCompounds, { lap: atLap, totalLaps: snapshot.totalLaps });
-    let cost = stint(car.compound, car.tyreAge, action.k, snapshot.lap + 1) + PIT_LOSS_BASE;
+    let cost = stint(car.compound, car.tyreAge, action.k, snapshot.lap + 1) + pitLossOf(car.profile);
     if (tyreLife(car.profile, next) * 1.1 >= rest) {
       cost += stint(next, 0, rest, atLap);
     } else {
       // The new set can't make it: split the rest over two stints
       const half = Math.ceil(rest / 2);
-      cost += stint(next, 0, half, atLap) + PIT_LOSS_BASE + stint(next, 0, rest - half, atLap + half);
+      cost += stint(next, 0, half, atLap) + pitLossOf(car.profile) + stint(next, 0, rest - half, atLap + half);
     }
     costs[action.id] = cost;
   }

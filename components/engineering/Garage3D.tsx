@@ -6,13 +6,14 @@ import { ProceduralCar, type CarPart } from '../../screens/landing/Car';
 import { GARAGE_PARTS, OVERVIEW_CAM } from './garageParts';
 import { useCanvasResizeNudge } from '../useCanvasResizeNudge';
 import { zoomSafeEvents } from '../zoomSafeEvents';
+import { state } from '../../state.js';
+import { resolveLivery, markerColor } from '../../utils/teamBranding.js';
 
 /*
  * The team's car in the garage. Drag to orbit, click a hotspot to fly the camera
  * to that part. Parts with an introduced upgrade switch to the red-tinted spec.
  */
 
-const ACCENT = '#E10600';
 
 function CameraFocus({ selected, controls, reduced, flying }: { selected: CarPart | null; controls: React.RefObject<any>; reduced: boolean; flying: React.MutableRefObject<boolean> }) {
   const { camera } = useThree();
@@ -89,6 +90,10 @@ export default function Garage3D({ selected, onSelect, upgraded, active, reduced
   const controls = useRef<any>(null);
   const flying = useRef(false);
   useCanvasResizeNudge();
+  // The player's livery and team colour line in their own garage.
+  const branding = (state.team as any)?.branding;
+  const teamLivery = useMemo(() => (branding ? resolveLivery(branding) : null), [branding?.primary, branding?.secondary, branding?.accent, branding?.tertiary, branding?.pattern, JSON.stringify(branding?.zones || {})]);
+  const ACCENT = branding ? markerColor(branding) : '#E10600';
   return (
     <Canvas
       events={zoomSafeEvents}
@@ -107,7 +112,7 @@ export default function Garage3D({ selected, onSelect, upgraded, active, reduced
       <spotLight position={[-6, 3, -6]} angle={0.5} penumbra={1} intensity={45} color="#dfe6ff" />
       <SpotOnPart selected={selected} />
 
-      <ProceduralCar compound="soft" upgraded={upgraded} />
+      <ProceduralCar compound="soft" upgraded={upgraded} livery={teamLivery as any} />
       <Hotspots selected={selected} upgraded={upgraded} active={active} onSelect={(id) => onSelect(selected === id ? null : id)} />
 
       {/* garage floor with the team's red line through the bay */}

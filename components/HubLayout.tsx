@@ -1,15 +1,16 @@
+import { TeamCrest } from './myteam/identityParts.tsx';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   LayoutDashboard, Flag, Wrench, Users, Activity,
-  Bell, FastForward, LogOut, ShoppingCart, Star,
+  Bell, FastForward, FolderOpen, ShoppingCart, Star,
   Trophy, CalendarDays, DollarSign, GraduationCap, History,
-  Menu, MoreHorizontal, X, Crosshair, Shield, Sun, Moon
+  Menu, MoreHorizontal, X, Crosshair, Shield, Sun, Moon, Building2
 } from 'lucide-react';
 import { state } from '../state.js';
 import { getTrackPath } from '../data/realTrackLayouts.js';
 import { canSimulateNextDay, simulateNextDay, getRoundRaceDay, formatSeasonDate } from '../utils/seasonTimeline.js';
-import { syncGame, logoutUser } from '../lib/supabaseApi.js';
+import { syncGame } from '../lib/supabaseApi.js';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PageTransition, AnimatedNumber, microTransition } from './ui/motion.tsx';
 import { CommandPalette, CommandPaletteTrigger } from './CommandPalette.tsx';
@@ -250,6 +251,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
     { id: 'dashboard',    icon: <LayoutDashboard size={16} strokeWidth={1.5}/>, label: 'Dashboard',     group: null },
     { id: 'weekend',      icon: <Flag size={16} strokeWidth={1.5}/>,            label: 'Race weekend',  group: null },
     null, // divider
+    { id: 'myteam',       icon: <Building2 size={16} strokeWidth={1.5}/>,          label: 'My Team',         group: 'Team' },
     { id: 'engineering',  icon: <Wrench size={16} strokeWidth={1.5}/>,          label: 'Engineering',     group: 'Team' },
     { id: 'drivers',      icon: <Users size={16} strokeWidth={1.5}/>,           label: 'Drivers',  group: 'Team' },
     { id: 'academy',      icon: <GraduationCap size={16} strokeWidth={1.5}/>,   label: 'Academy',   group: 'Team' },
@@ -284,6 +286,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
     const { renderAcademy }    = await import('../screens/academy.tsx');
     const { renderMarket }     = await import('../screens/market.tsx');
     const { renderSponsors }   = await import('../screens/sponsors.tsx');
+    const { renderMyTeam }     = await import('../screens/myTeam.tsx');
     const { renderTeams }      = await import('../screens/teams.tsx');
     const { renderLeaderboard }= await import('../screens/leaderboard.tsx');
     const { renderCalendar }   = await import('../screens/calendar.tsx');
@@ -303,6 +306,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
       academy:     () => navigate(renderAcademy),
       market:      () => navigate(renderMarket),
       sponsors:    () => navigate(renderSponsors),
+      myteam:      () => navigate(renderMyTeam),
       finance:     () => navigate(renderFinance),
       teams:       () => navigate(renderTeams),
       standings:   () => navigate(renderLeaderboard),
@@ -324,14 +328,16 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
   const advanceLabel = seasonOver ? 'Plan offseason' : canAdvance ? 'Advance time' : 'Race weekend';
   const onAdvanceClick = () => (seasonOver ? renderScreen('weekend') : openSim());
 
-  const handleLogout = async () => {
+  // Save, then show every career (device and cloud) to switch or start another.
+  const openSaves = async () => {
     try {
-      await logoutUser();
+      await syncGame();
     } catch (err) {
-      console.error("Error signing out:", err);
+      console.error("Save before leaving failed:", err);
     }
     unmountLayout();
-    window.location.reload();
+    const { renderSaves } = await import('../screens/saves.tsx');
+    renderSaves(appRoot);
   };
 
   let prevGroup: string | null = 'NONE';
@@ -360,6 +366,8 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
         <div style={{padding:'0 24px', marginBottom:'32px', display:'flex', justifyContent:'space-between', alignItems:'flex-start'}}>
           <div>
             <div style={{ fontFamily: HUB.fontWide, fontStyle: 'italic', fontSize: '16px', color: HUB.textPrimary, marginBottom: '16px' }}>F1<span style={{ color: HUB.accent }}>P</span></div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <TeamCrest branding={(state.team as any).branding} size={30} />
             <h1 style={{
               fontSize: '15px',
               fontWeight: 400,
@@ -373,6 +381,8 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
             }}>
               {state.team.name}
             </h1>
+            </div>
+            <span aria-hidden="true" style={{ display: 'block', height: '3px', width: '72px', borderRadius: '2px', marginTop: '8px', background: 'linear-gradient(90deg, var(--team-primary, #E10600) 0 60%, var(--team-secondary, #333) 60% 85%, var(--team-accent, #fff) 85%)' }} />
             <p style={{fontSize:'12px', color:HUB.textFaint, marginTop:'4px', marginBottom:0, fontFamily:HUB.fontRegular}}>
               Season {state.season.year || 1} · Round {state.season.round}
             </p>
@@ -446,11 +456,11 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
 
         <div style={{padding:'16px 12px 0', marginTop:'auto', display:'flex', flexDirection:'column', gap:'4px', borderTop:`1px solid ${HUB.border}`}}>
           <button
-            onClick={handleLogout}
+            onClick={openSaves}
             className={btnClass('ghost')}
             style={btn('ghost', 'sm', { height: '34px', justifyContent: 'flex-start', gap: '10px', fontSize: '14px', width: '100%' })}
           >
-            <LogOut size={16} strokeWidth={1.5}/> Log out
+            <FolderOpen size={16} strokeWidth={1.5}/> Saves
           </button>
           <motion.button 
             onClick={() => { setIsDrawerOpen(false); void onAdvanceClick(); }}
@@ -528,6 +538,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
       }}>
         <div style={{display:'flex', gap:'4px'}}>
           {[
+            { id:'myteam',   icon:<Building2 size={16} strokeWidth={1.5}/>, label:'My Team' },
             { id:'market',   icon:<ShoppingCart size={16} strokeWidth={1.5}/>, label:'Driver market' },
             { id:'engineering', icon:<Wrench size={16} strokeWidth={1.5}/>, label:'Engineering' },
             { id:'standings',icon:<Activity size={16} strokeWidth={1.5}/>, label:'Standings' },
@@ -620,7 +631,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
       )}
 
       <CommandPalette activeScreen={activeScreen} appRoot={appRoot} navItems={navItems.filter(Boolean) as any}
-        onNav={handleNav} onSkipToRaceDay={handleSimulate} onSimulate={onSimulate} onLogout={handleLogout} />
+        onNav={handleNav} onSkipToRaceDay={handleSimulate} onSimulate={onSimulate} onOpenSaves={openSaves} />
 
       <SeasonSimulator open={sim.open} autoStart={sim.auto} onClose={closeSim} onEnterWeekend={enterWeekend} />
     </div>

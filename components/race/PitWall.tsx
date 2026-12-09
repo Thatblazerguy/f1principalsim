@@ -7,6 +7,8 @@ import {
 import { ERS_DELTA } from '../../game/paceModel.js';
 import { TyreBadge } from './RaceParts.tsx';
 import { getRaceIntelStatus } from '../../game/ai/raceIntelligence.js';
+import { EngineerStrip } from '../engineer/EngineerDesk.tsx';
+import { Headphones } from 'lucide-react';
 
 const PACE = ['Attack', 'Push', 'Balanced', 'Conserve', 'Defend'];
 const FUEL = ['Rich', 'Standard', 'Lean'];
@@ -68,7 +70,7 @@ function pitAlert(car: any, b: any) {
   return null;
 }
 
-export function PitWall({ engine, engineer, rows, battles, history, focusId, setFocusId, onCommand, onSchedule, collapsed, onCollapse, onTelemetry }: any) {
+export function PitWall({ engine, engineer, rows, battles, history, focusId, setFocusId, onCommand, onSchedule, collapsed, onCollapse, onTelemetry, assistant, deskOpen, onToggleDesk, onApplyRec }: any) {
   // Fixed order (team seat order), so the cards don't swap when our drivers swap places
   const ours = engine.cars.filter((c: any) => c.isPlayer).sort((a: any, b: any) => a.team.drivers.indexOf(a.driver) - b.team.drivers.indexOf(b.driver) || a.gridPos - b.gridPos);
   const [tab, setTab] = useState<'race' | 'strategy' | 'radio'>('race');
@@ -98,6 +100,14 @@ export function PitWall({ engine, engineer, rows, battles, history, focusId, set
     <aside className="rc-wall" aria-label="Pit wall">
       <div className="rc-panel-head">
         <h2>Pit wall</h2>
+        {assistant && (() => {
+          const n = assistant.getState?.()?.alerts?.filter((a: any) => a.severity >= 2).length || 0;
+          return (
+            <button type="button" className={`rc-btn rc-engbtn ${deskOpen ? 'is-on' : ''}`} onClick={onToggleDesk} aria-pressed={!!deskOpen} title="Race engineer: strategy, rivals, engineering, circuit and questions (E)">
+              <Headphones size={14} strokeWidth={1.75} />Engineer{n > 0 && <b className="rc-engbadge rc-num">{n}</b>}
+            </button>
+          );
+        })()}
         <button type="button" className="rc-icon" onClick={onCollapse} aria-label="Hide pit wall" title="Hide pit wall"><ChevronsRight size={16} strokeWidth={1.5} /></button>
       </div>
 
@@ -129,6 +139,10 @@ export function PitWall({ engine, engineer, rows, battles, history, focusId, set
             {alert.compound && <button type="button" className="rc-btn is-primary" onClick={() => send('PIT', alert.compound)}>Box this lap</button>}
           </motion.div>
         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {assistant && active && !deskOpen && <EngineerStrip key={`strip-${car.id}`} assistant={assistant} carId={car.id} onOpen={onToggleDesk} onApply={onApplyRec} />}
       </AnimatePresence>
 
       <div className="rc-tabs" role="tablist" aria-label="Pit wall sections">

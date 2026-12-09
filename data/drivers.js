@@ -1,4 +1,6 @@
 import { Driver } from "../game/driver.js";
+import { isDesktop } from "../lib/desktop.js";
+import { offlineHeadshot } from "./offlineAssets.js";
 
 const OPEN_F1_DRIVERS_ENDPOINT = "https://api.openf1.org/v1/drivers?session_key=latest";
 
@@ -275,7 +277,9 @@ export function getDriverHeadshotUrl(nameOrDriver) {
   const profile = driverProfileByName.get(canonical);
 
   const known = STATIC_HEADSHOTS[name] || Object.entries(STATIC_HEADSHOTS).find(([n]) => resolveCanonicalDriverKey(n) === canonical)?.[1];
-  return localDriver?.headshotUrl || profile?.headshot_url || (known ? F1_MEDIA_HEADSHOT(known) : buildHelmetAvatar());
+  // A local copy (assets/offline, used by the desktop app) wins over any remote URL.
+  const local = known ? offlineHeadshot(known.split("/").pop()) : null;
+  return local || localDriver?.headshotUrl || profile?.headshot_url || (known ? F1_MEDIA_HEADSHOT(known) : buildHelmetAvatar());
 }
 
 export function getDriverNumber(nameOrDriver) {
@@ -297,7 +301,8 @@ export async function syncDriversFromOpenF1() {
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 7000);
+    // The desktop app must open quickly offline, so give up on the network sooner.
+    const timeout = setTimeout(() => controller.abort(), isDesktop ? 2500 : 7000);
     const response = await fetch(OPEN_F1_DRIVERS_ENDPOINT, { signal: controller.signal });
     clearTimeout(timeout);
 

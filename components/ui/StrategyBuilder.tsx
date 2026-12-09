@@ -22,11 +22,13 @@ import {
   planIssues,
   buildFieldBaseline,
   finishingRange,
-  compareStrategies,
 } from '../../utils/strategyModel.js';
+import { requestWhatIf } from '../../game/strategy/strategyClient.js';
+import { pitLossOf } from '../../game/paceModel.js';
+import { SourceTag } from '../weekend/StrategyRoom.tsx';
 import './strategy-builder.css';
 
-type Plan = { compounds: string[]; pitLaps: number[]; source?: string };
+type Plan = { compounds: string[]; pitLaps: number[]; source?: string; scWindow?: number };
 
 const KEY: Record<string, string> = { Soft: 'S', Medium: 'M', Hard: 'H' };
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -80,7 +82,7 @@ function useTween(value: number, reduced: boolean, duration = 450) {
 
 // ─── Wear chart ───────────────────────────────────────────────────────────────
 
-function WearChart({ proj, recProj, totalLaps, driverName }: { proj: any; recProj: any; totalLaps: number; driverName: string }) {
+function WearChart({ proj, recProj, totalLaps, driverName, pitLoss = PIT_LOSS }: { proj: any; recProj: any; totalLaps: number; driverName: string; pitLoss?: number }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(280);
   const [hover, setHover] = useState<number | null>(null);
@@ -151,7 +153,7 @@ function WearChart({ proj, recProj, totalLaps, driverName }: { proj: any; recPro
         <div className="sb-readout" style={x(hl.lap) > width - 190 ? { right: width - x(hl.lap) + 12 } : { left: x(hl.lap) + 12 }}>
           <div><strong>Lap {hl.lap}</strong> · <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, verticalAlign: 'middle' }}>{tyreDot(hl.compound, 8)}{hl.compound}</span>{hl.pit ? ' · box' : ''}</div>
           <div>Wear <strong>{Math.round(hl.wear)}%</strong> · {hl.age} laps old · {(() => { const st = proj.stints[hl.stint]; const left = st ? st.end - hl.lap : 0; return st && hl.stint < proj.stints.length - 1 ? (left ? `box in ${left}` : 'boxing') : `${left} to the flag`; })()}</div>
-          <div>Lap time <strong>{fmtLap(hl.pit ? hl.lapTime - PIT_LOSS - 0.6 : hl.lapTime)}</strong>{hl.pit ? ` + ${PIT_LOSS.toFixed(0)}s stop` : ''}</div>
+          <div>Lap time <strong>{fmtLap(hl.pit ? hl.lapTime - pitLoss - 0.6 : hl.lapTime)}</strong>{hl.pit ? ` + ${pitLoss.toFixed(0)}s stop` : ''}</div>
           {hr && <div>Recommended <strong>{Math.round(hr.wear)}%</strong> on {hr.compound.toLowerCase()}</div>}
         </div>
       )}
@@ -174,13 +176,24 @@ export interface StrategyBuilderProps {
   selectedStrategies: Record<string, any>;
   rainProbability: number;
   onLock: (labels: Record<string, string>) => void;
-  /** 'workstation' = column layout for the preparation screen, with the comparison view. */
+  /** 'workstation' = column layout for the preparation screen, with the what-if view. */
   variant?: 'card' | 'workstation';
+  /** Strategy generator output per driver (dry): its recommended plan replaces the static one. */
+  generated?: Record<string, any | null> | null;
+  /** Generator inputs per driver, for what-if simulation of the edited plan. */
+  whatIfInputs?: Record<string, any> | null;
+  /** A plan pushed in from the generator ("Use for …"); nonce makes repeats apply. */
+  injected?: { name: string; plan: Plan; nonce: number } | null;
+  /** Controlled driver tab (shared with the generator). */
+  activeDriver?: string;
+  onActiveDriver?: (name: string) => void;
+  /** Reports the plans in the editor. */
+  onPlansChange?: (plans: Record<string, Plan>) => void;
 }
 
-export function StrategyBuilder({ appState, track, totalLaps, playerTeam, drivers, teams, grid, weekendContext, selectedStrategies, rainProbability, onLock, variant = 'card' }: StrategyBuilderProps) {
+export function StrategyBuilder({ appState, track, totalLaps, playerTeam, drivers, teams, grid, weekendContext, selectedStrategies, rainProbability, onLock, variant = 'card', generated = null, whatIfInputs = null, injected = null, activeDriver, onActiveDriver, onPlansChange }: StrategyBuilderProps) {
   const ws = variant === 'workstation';
-  const [lower, setLower] = useState<'wear' | 'compare'>('wear');
+  const [lower, setLower] = useState<'wear' | 'whatif'>('wear');
   const reduced = !!useReducedMotion();
   const N = totalLaps;
   const names = drivers.map((d) => d.name);
@@ -196,10 +209,15 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
 
   const recs = useMemo(() => {
     const out: Record<string, Plan> = {};
-    names.forEach((n) => { out[n] = recommendedPlan(profiles[n], track, N); });
+    names.forEach((n) => {
+      // The generator's best expected finish when it has run; the static profile plan until then
+      const g = generated?.[n]?.strategies?.find((x: any) => x.recommended);
+      out[n] = g ? { compounds: g.plan.compounds.slice(), pitLaps: g.plan.pitLaps.slice(), scWindow: g.plan.scWindow, source: `${g.letter} · ${g.name}` } : recommendedPlan(profiles[n], track, N);
+    });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profiles, N]);
+  }, [profiles, N, generated]);
+  const recStrategy = (n: string) => generated?.[n]?.strategies?.find((x: any) => x.recommended) || null;
 
   const field = useMemo(
     () => buildFieldBaseline({ teams, track, totalLaps: N, weekendContext, appState, grid }),
@@ -217,7 +235,9 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
     });
     return out;
   });
-  const [active, setActive] = useState(0);
+  const [activeLocal, setActiveLocal] = useState(0);
+  const active = activeDriver && names.includes(activeDriver) ? names.indexOf(activeDriver) : activeLocal;
+  const setActive = (i: number) => { setActiveLocal(i); onActiveDriver?.(names[i]); };
   const name = names[clamp(active, 0, names.length - 1)];
   const rec = recs[name];
   const plan = plans[name] || rec;
@@ -225,7 +245,16 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
 
   const planRef = useRef(plan);
   planRef.current = plan;
-  const setPlan = useCallback((p: Plan) => setPlans((prev) => ({ ...prev, [name]: { compounds: p.compounds, pitLaps: p.pitLaps } })), [name]);
+  const setPlan = useCallback((p: Plan) => setPlans((prev) => ({ ...prev, [name]: { compounds: p.compounds, pitLaps: p.pitLaps, ...(p.scWindow ? { scWindow: p.scWindow } : {}) } })), [name]);
+
+  // A plan chosen in the generator lands in the editor for that driver
+  useEffect(() => {
+    if (!injected || !names.includes(injected.name)) return;
+    const p = injected.plan;
+    setPlans((prev) => ({ ...prev, [injected.name]: { compounds: p.compounds.slice(), pitLaps: p.pitLaps.slice(), ...(p.scWindow ? { scWindow: p.scWindow } : {}) } }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [injected?.nonce]);
+  useEffect(() => { onPlansChange?.(plans); }, [plans]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Projections ──
   const proj = useMemo(() => projectPlan(profile, plan, N), [profile, plan, N]);
@@ -236,7 +265,26 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
     .map((n) => ({ n, issue: planIssues(profiles[n], (plans[n] || recs[n]), N).find((i: any) => i.blocking) }))
     .filter((x) => x.issue);
   const delta = proj.total - recProj.total;
-  const comparison = useMemo(() => (ws ? compareStrategies({ profile, field, driverName: name, totalLaps: N, rec }) : []), [ws, profile, field, name, N, rec]);
+
+  // ── What-if: the edited plan on the generator's simulated races ──
+  const [whatIf, setWhatIf] = useState<{ key: string; res: any; error?: string } | null>(null);
+  const wiInputs = whatIfInputs?.[name] || null;
+  const wiRef = recStrategy(name);
+  const wiKey = wiInputs ? `${name}|${plan.compounds.join()}|${plan.pitLaps.join()}|${plan.scWindow || ''}|${wiRef?.id || ''}` : '';
+  useEffect(() => {
+    if (!ws || lower !== 'whatif' || !wiInputs) return;
+    if (whatIf?.key === wiKey) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      const ref = wiRef ? { name: `${wiRef.letter} ${wiRef.name}`, raceTime: wiRef.raceTime, pitLoss: wiRef.pitLoss, wearLoss: wiRef.wearLoss, sim: wiRef.sim, risk: wiRef.risk } : null;
+      requestWhatIf(wiInputs, { compounds: plan.compounds, pitLaps: plan.pitLaps, ...(plan.scWindow ? { scWindow: plan.scWindow } : {}) }, { reference: ref })
+        .then((res) => { if (alive) setWhatIf({ key: wiKey, res }); })
+        .catch((err) => { if (alive) setWhatIf({ key: wiKey, res: null, error: String(err?.message || err) }); });
+    }, 300);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws, lower, wiKey]);
+  const wi = whatIf?.key === wiKey ? whatIf : null;
 
   const tTotal = useTween(proj.total, reduced);
   const tDelta = useTween(delta, reduced);
@@ -375,7 +423,7 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
         </div>
       </div>
       <p className="sb-rise" style={{ animationDelay: '0ms',  margin: '0 0 20px', fontSize: 13, color: HUB.textMuted }}>
-        {N} laps · {PIT_LOSS.toFixed(1)}s pit loss · two dry compounds required · stints of {MIN_STINT}+ laps
+        {N} laps · {pitLossOf(profile).toFixed(1)}s pit loss{track ? ' here' : ''} · two dry compounds required · stints of {MIN_STINT}+ laps
       </p>
 
       <div id="sb-panel" role="tabpanel" aria-labelledby={`sb-tab-${active}`}>
@@ -487,7 +535,7 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
         {ws && (
           <div className="wk-seg" role="tablist" aria-label="Strategy analysis" style={{ marginBottom: 8 }}>
             <button role="tab" aria-selected={lower === 'wear'} className={`wk-seg-btn ${lower === 'wear' ? 'is-on' : ''}`} onClick={() => setLower('wear')}>Tyre wear</button>
-            <button role="tab" aria-selected={lower === 'compare'} className={`wk-seg-btn ${lower === 'compare' ? 'is-on' : ''}`} onClick={() => setLower('compare')}>Compare strategies</button>
+            <button role="tab" aria-selected={lower === 'whatif'} className={`wk-seg-btn ${lower === 'whatif' ? 'is-on' : ''}`} onClick={() => setLower('whatif')}>What-if simulation</button>
           </div>
         )}
         {(!ws || lower === 'wear') && (
@@ -499,33 +547,46 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><span style={{ width: 14, borderTop: `1.5px dashed ${HUB.textFaint}` }} />Recommended</span>
             </span>
           </div>
-          <WearChart proj={proj} recProj={recProj} totalLaps={N} driverName={name} />
+          <WearChart proj={proj} recProj={recProj} totalLaps={N} driverName={name} pitLoss={pitLossOf(profile)} />
         </div>
 
         )}
-        {ws && lower === 'compare' && (
-          <div className="wk-compare">
-            <table className="wk-table">
-              <thead><tr><th>Plan</th><th>Tyres · stops</th><th className="num">Race time</th><th className="num">Finish</th><th className="num">Pit loss</th><th className="num">Peak wear</th><th>Risk</th><th /></tr></thead>
-              <tbody>
-                {comparison.map((r: any) => {
-                  const current = samePlan(plan, r.plan);
-                  return (
-                    <tr key={r.id} className={`${r.id === 'rec' ? 'is-rec' : ''} ${current ? 'is-cur' : ''}`}>
-                      <td><strong>{r.label}</strong>{r.same && <em className="wk-muted"> = rec.</em>}</td>
-                      <td><span className="wk-tyres">{r.plan.compounds.map((c: string, i: number) => <span key={i}>{tyreDot(c, 9)}</span>)}</span> {r.stops} · {r.plan.pitLaps.map((l: number) => `L${l}`).join(', ')}</td>
-                      <td className="num">{fmtRace(r.total)}{r.id !== 'rec' && <em className={r.delta < -0.05 ? 'is-up' : r.delta > 0.05 ? 'is-down' : ''}> {fmtDelta(r.delta)}</em>}</td>
-                      <td className="num">P{r.finish}</td>
-                      <td className="num">{r.pitLoss.toFixed(1)}s</td>
-                      <td className="num">{Math.round(r.peakWear)}%</td>
-                      <td><span className={`wk-risk is-${r.risk === 'Low' ? 'low' : r.risk === 'Medium' ? 'med' : 'high'}`} title={r.riskReason}>{r.risk}</span></td>
-                      <td>{current ? <span className="wk-muted">Current</span> : <button type="button" className={btnClass('ghost')} style={btn('ghost', 'sm', { height: 28 })} onClick={() => setPlan({ compounds: r.plan.compounds.slice(), pitLaps: r.plan.pitLaps.slice() })}>Use</button>}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <p style={{ margin: '8px 0 0', fontSize: 11, color: HUB.textFaint }}>Same pace model as the race. Stints use the sim's own split for each compound plan. Risk is high when a stint runs past the tyre cliff, medium when tyres pass 85% wear or the plan needs three stops.</p>
+        {ws && lower === 'whatif' && (
+          <div className="wk-compare sb-whatif" aria-live="polite">
+            {!wiInputs ? (
+              <p className="wk-empty">The what-if simulation needs the strategy generator’s race inputs, which aren’t available for this driver.</p>
+            ) : !wi ? (
+              <p className="wk-empty"><span className="sr-spinner" aria-hidden /> Simulating this plan…</p>
+            ) : wi.error || !wi.res?.legal ? (
+              <p className="wk-empty" style={{ color: HUB.negative }}>{wi.error || 'This plan breaks the tyre rules, so it can’t be simulated.'}</p>
+            ) : (() => {
+              const r = wi.res;
+              const vs = r.vs;
+              const cls = (d: number, lowerBetter = true) => (Math.abs(d) < 1e-6 ? '' : (lowerBetter ? d < 0 : d > 0) ? 'is-up' : 'is-down');
+              const sg = (v: number, d = 1, u = '') => (Math.abs(v) < 0.5 * 10 ** -d ? `±0${u}` : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}${u}`);
+              return (
+                <>
+                  <table className="wk-table">
+                    <thead><tr><th>This plan</th><th>Source</th><th className="num">Value</th>{vs && <th className="num">vs {vs.name.split(' ')[0]}</th>}</tr></thead>
+                    <tbody>
+                      <tr><td>Average finish</td><td><SourceTag s="simulation" /></td><td className="num">P{r.sim.meanFinish.toFixed(1)} <em>(P{Math.round(r.sim.p10)}–P{Math.round(r.sim.p90)})</em></td>{vs && <td className="num"><em className={cls(vs.finish)}>{sg(vs.finish, 2)}</em></td>}</tr>
+                      <tr><td>Points chance</td><td><SourceTag s="simulation" /></td><td className="num">{Math.round(r.sim.pPoints * 100)}%</td>{vs && <td className="num"><em className={cls(vs.pPoints, false)}>{sg(vs.pPoints * 100, 0, '%')}</em></td>}</tr>
+                      <tr><td>Clean-air race time</td><td><SourceTag s="simulation" /></td><td className="num">{fmtRace(r.raceTime)}</td>{vs && <td className="num"><em className={cls(vs.raceTime)}>{fmtDelta(vs.raceTime)}</em></td>}</tr>
+                      <tr><td>Time in pit lane</td><td><SourceTag s="historical" /></td><td className="num">{r.pitLoss.toFixed(1)}s</td>{vs && <td className="num"><em className={cls(vs.pitLoss)}>{fmtDelta(vs.pitLoss)}</em></td>}</tr>
+                      <tr><td>Time lost to tyre wear</td><td><SourceTag s="simulation" /></td><td className="num">{r.wearLoss.toFixed(1)}s</td>{vs && <td className="num"><em className={cls(vs.wearLoss)}>{fmtDelta(vs.wearLoss)}</em></td>}</tr>
+                      <tr><td>Places lost under a safety car</td><td><SourceTag s="simulation" /></td><td className="num">{sg(r.sim.scDelta, 2)}</td>{vs && <td />}</tr>
+                      <tr><td>Risk</td><td><SourceTag s="simulation" /></td><td className="num">{r.risk} · {r.riskLevel}</td>{vs && <td className="num"><em className={cls(vs.risk)}>{sg(vs.risk, 0)}</em></td>}</tr>
+                      <tr><td>Pit windows (±1.5s)</td><td><SourceTag s="simulation" /></td><td className="num">{r.windows.map((w: number[]) => (w[0] === w[1] ? `L${w[0]}` : `L${w[0]}–${w[1]}`)).join(', ') || 'no stop'}</td>{vs && <td />}</tr>
+                      <tr><td>Stints (end wear)</td><td><SourceTag s="simulation" /></td><td className="num">{r.stints.map((st: any) => `${st.compound[0]}${st.laps} (${st.endWear}%)`).join(' · ')}</td>{vs && <td />}</tr>
+                    </tbody>
+                  </table>
+                  {r.executionIssue && <p className="wk-note is-warn"><AlertTriangle size={12} />{r.executionIssue}</p>}
+                  <p style={{ margin: '8px 0 0', fontSize: 11, color: HUB.textFaint }}>
+                    {r.sim.rollouts} simulated races, the same ones the generated strategies ran on{vs ? `; compared with ${vs.name}` : ''}. Change a stop or compound to re-run.
+                  </p>
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -539,7 +600,7 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
           {rainProbability > 0 && (
             <p style={{ margin: 0, fontSize: 12, color: HUB.textFaint, display: 'flex', gap: 8, alignItems: 'flex-start' }}>
               <Info size={14} strokeWidth={1.5} style={{ flexShrink: 0, marginTop: 1 }} />
-              {rainProbability}% chance the race starts wet. If it does, every car starts on intermediates and this plan isn't used.
+              {rainProbability}% chance the race starts wet. If it does, this dry plan isn't used: the wet plan chosen in the strategy generator runs instead (intermediates if none is set).
             </p>
           )}
           <p style={{ margin: 0, fontSize: 12, color: HUB.textFaint, display: 'flex', gap: 8, alignItems: 'flex-start' }}>

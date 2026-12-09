@@ -1,7 +1,8 @@
 import React from 'react';
 import { state } from "../state.js";
 import { ensureTeamState } from "../utils/teamState.js";
-import { ensureSponsorSlots, rotateSponsorOffers } from "../utils/sponsorDeals.js";
+import { ensureSponsorship } from "../game/sponsorship/registry.js";
+import { ensureBranding } from "../utils/teamBranding.js";
 import { ensureFinanceState } from "../utils/financeSystem.js";
 import { syncGame } from "../lib/supabaseApi.js";
 import { mountLayout, pageTitle, pageSubtitle } from '../components/HubLayout.tsx';
@@ -15,15 +16,16 @@ export function renderSponsors(root, flashMessage = "") {
     return;
   }
 
-  if (!Array.isArray(state.sponsorOffers) || state.sponsorOffers.length === 0) rotateSponsorOffers(state);
   if (!state.signedSponsors) state.signedSponsors = {};
   ensureFinanceState(state);
-  ensureSponsorSlots(state.team);
+  ensureSponsorship(state);
+  ensureBranding(state.team, { isPlayer: true });
+  const openMyTeam = async () => (await import('./myTeam.tsx')).renderMyTeam(root, 'placements');
 
   mountLayout(
     root,
     'sponsors',
-    <CommercialHQ appState={state} initialMessage={flashMessage} onPersist={async () => { await syncGame(); }} />,
+    <CommercialHQ appState={state} initialMessage={flashMessage} onPersist={async () => { await syncGame(); }} onOpenMyTeam={openMyTeam} />,
     () => renderSponsors(root),
   );
 }

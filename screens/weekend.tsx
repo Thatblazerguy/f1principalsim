@@ -2,13 +2,10 @@ import React, { useState, useEffect } from "react";
 import { constructorEntries } from "../utils/championshipModel.js";
 import { strategies } from "../data/strategies.js";
 import { getTrackStrategyProfile } from "../data/strategyProfiles.js";
-import { simulatePractice } from "../game/practice.js";
-import { simulateQualifying } from "../game/qualifying.js";
 import { newRaceSeed } from "../game/raceEvents.js";
-import { simulateRaceEvent } from "../game/raceSimulator.js";
 import { RaceControl, liveRaceRound } from "./RaceControl.tsx";
 import { updateStandings } from "../game/standings.js";
-import { recordRaceHistory, recordSprintHistory, SPRINT_POINTS } from "../game/raceHistory.js";
+import { recordRaceHistory } from "../game/raceHistory.js";
 import { processDriverOfTheWeek } from "../game/driverOfTheWeek.js";
 import { processRaceDevelopment } from "../game/driverDevelopment.js";
 import { logDevelopmentEntries } from "../lib/developmentLog.js";
@@ -31,9 +28,17 @@ import {
   getNextUpgradeAvailability
 } from "../utils/seasonTimeline.js";
 import { generateWeekendContext, refreshPlayerSetupInContext } from "../utils/weekendForm.js";
-import { lockWeekendSetup } from "../game/setup/setupLab.js";
 import { SetupLab } from "../components/ui/SetupLab.tsx";
 import { StrategyBuilder } from "../components/ui/StrategyBuilder.tsx";
+import { StrategyRoom } from "../components/weekend/StrategyRoom.tsx";
+import { useGeneratedStrategies } from "../components/weekend/useGeneratedStrategies.ts";
+import { wetPlanKey, planFromLabel, driverProfile } from "../utils/strategyModel.js";
+import { StrategyReviewPanel } from "../components/weekend/StrategyReviewPanel.tsx";
+import { EngineerDesk } from "../components/engineer/EngineerDesk.tsx";
+import { RaceDebriefPanel } from "../components/engineer/RaceDebriefPanel.tsx";
+import { buildPrediction } from "../game/strategy/strategyReview.js";
+import { requestWhatIf } from "../game/strategy/strategyClient.js";
+import { recordStrategyReviews } from "../lib/strategyLog.js";
 import { ensureEngineeringState, getActiveComponent, COMPONENT_CATALOG, applyGridPenalties } from "../utils/engineeringSystem.js";
 import { RACE_OBJECTIVES, generateUnifiedRaceWeekend, refreshRaceWeekendAfterQualifying, evaluateObjective } from "../utils/raceObjectives.js";
 export { RACE_OBJECTIVES };
@@ -58,24 +63,9 @@ import { getSessionState, getCircuitIntel } from "../utils/weekendModel.js";
 import { getCircuitFacts } from "../utils/driverProfileModel.js";
 import { ensureSetupLab } from "../game/setup/setupLab.js";
 import "../components/weekend/weekend.css";
-
-function ensureWeekendProgress(round: number): any {
-  if (!(state as any).weekendProgress || (state as any).weekendProgress.round !== round) {
-    (state as any).weekendProgress = {
-      round,
-      practiceComplete: false,
-      qualifyingComplete: false,
-      grid: null,
-      raceComplete: false,
-      selectedStrategies: {},
-      weekendContext: null
-    };
-  } else {
-    if ((state as any).weekendProgress.raceComplete === undefined) (state as any).weekendProgress.raceComplete = false;
-    if (!(state as any).weekendProgress.selectedStrategies) (state as any).weekendProgress.selectedStrategies = {};
-  }
-  return (state as any).weekendProgress;
-}
+import { ensureWeekend } from "../game/weekend/weekendState.js";
+import { beginRace, completeGrandPrix, archiveWeekend } from "../game/weekend/sessionRunner.js";
+import { SessionStage, PreviousWeekend } from "../components/session/SessionStage.tsx";
 
 function updateBestFinishes(results: any[]) {
   const s = state as any;
@@ -154,7 +144,9 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     ...s.aiTeams
   ];
   ensureFinanceState(s);
-  const weekendProgress: any = round ? ensureWeekendProgress(round.round) : null;
+  const weekendProgress: any = round ? ensureWeekend(s, round) : null;
+  // Context for the session runner (game/weekend/sessionRunner.js)
+  const weekendCtx = round && weekendProgress ? { round, teams, wp: weekendProgress } : null;
 
   // Generate or retrieve unified race weekend state (single source of truth!)
   if (!s.raceWeekend || s.raceWeekend.round !== s.season.round) {
@@ -176,18 +168,10 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
   const raceLocked = !raceWindowOpen || raceAlreadyRun || !weekendProgress?.qualifyingComplete;
 
   const trackProfile = round ? getTrackStrategyProfile(round.circuit) : null;
-  const roundStrats = trackProfile ? trackProfile.recommendedStrategies.map((strat: any, idx: number) => ({
-    id: `ml_strat_${idx}`,
-    label: strat.type,
-    rank: idx + 1,
-    confidence: strat.confidence,
-    winModifier: (strat.confidence / 100) * 0.15,
-    riskModifier: (1 - (strat.confidence / 100)) * 0.05
-  })) : [];
 
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState(initialFlashMessage);
-  const [resultsData, setResultsData] = useState<{ metric: string, res: any[], grid: any[] | null, replayData?: any, objectiveId?: string, track?: any, award?: any } | null>(null);
+  const [resultsData, setResultsData] = useState<{ metric: string, res: any[], grid: any[] | null, replayData?: any, objectiveId?: string, track?: any, award?: any, strategyReviews?: any[] } | null>(null);
   const [raceIsWet, setRaceIsWet] = useState<boolean | null>(
     weekendProgress?.isWet !== undefined ? weekendProgress.isWet : (raceWeekend?.weather.isWet ?? null)
   );
@@ -197,10 +181,61 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
   const [briefingSelectedObjective, setBriefingSelectedObjective] = useState(
     weekendProgress?.selectedObjective || (raceWeekend?.recommendedObjective?.id) || RACE_OBJECTIVES[1].id
   );
-  const [view, setView] = useState<WeekendView>(() => (weekendProgress?.raceComplete ? 'results' : raceWindowOpen ? 'prep' : 'overview'));
+  const sessionRunning = Boolean(weekendProgress && Object.values(weekendProgress.sessions || {}).some((r: any) => r?.status === 'in_progress'));
+  const [view, setView] = useState<WeekendView>(() => (weekendProgress?.raceComplete ? 'results' : raceWindowOpen ? (sessionRunning ? 'session' : 'prep') : 'overview'));
+  // Session shown on the session view (null = the next one to run)
+  const [sessionView, setSessionView] = useState<string | null>(null);
+  const [, setWeekendTick] = useState(0);
   const [practiceRun, setPracticeRun] = useState<boolean>(() => Boolean(weekendProgress?.practiceComplete));
   const [selectedSector, setSelectedSector] = useState<number | null>(null);
   const reduced = usePrefersReducedMotion();
+
+  // ── AI strategy generator (runs in a worker; only while strategy is on screen) ──
+  const [stratCount, setStratCount] = useState<number>(() => Number(weekendProgress?.strategyCount) || 4);
+  const [stratDriver, setStratDriver] = useState<string>(() => activeDrivers[0]?.name || '');
+  const [injectedPlan, setInjectedPlan] = useState<{ name: string; plan: any; nonce: number } | null>(null);
+  const [editorPlans, setEditorPlans] = useState<Record<string, any>>({});
+  const [wetLabels, setWetLabels] = useState<Record<string, string | undefined>>(() =>
+    Object.fromEntries(activeDrivers.map((d: any) => [d.name, weekendProgress?.selectedStrategies?.[wetPlanKey(d.name)]])));
+  const generated = useGeneratedStrategies({
+    appState: s, teams, track: round, drivers: activeDrivers, grid: weekendProgress?.grid, weekendContext: weekendProgress?.weekendContext,
+    count: stratCount,
+    enabled: Boolean(round && weekendProgress && activeDrivers.length && !raceAlreadyRun && (view === 'prep' || showBriefingModal)),
+  });
+  const generatedDry = generated.dry ? generated.dry.results : null;
+
+  /**
+   * Snapshot what was predicted for a locked plan, for the post-race review.
+   * A generated strategy brings its own simulation; a hand-edited plan gets a
+   * what-if run on the same simulated races (stored when it finishes).
+   */
+  const storePrediction = (key: string, driverName: string, label: string, isWet: boolean, strategy: any = null) => {
+    if (!weekendProgress || !round) return;
+    try {
+      const set = isWet ? generated.wet : generated.dry;
+      const inputs = set?.inputs?.[driverName];
+      const driver = activeDrivers.find((d: any) => d.name === driverName);
+      const profile = inputs?.field?.find((f: any) => f.id === driverName)?.profile
+        || (!isWet && driver ? driverProfile({ team: teams[0], driver, track: round, weekendContext: weekendProgress.weekendContext, appState: s }) : null);
+      if (!profile) return;
+      const plan = planFromLabel(label, profile, round.laps);
+      if (!plan) return;
+      const match = strategy || set?.results?.[driverName]?.strategies?.find((x: any) => x.label === label) || null;
+      const meta = { season: s.season.year ?? 1, round: round.round, circuit: round.circuit };
+      const make = (st: any, source: string) => buildPrediction({ driverName, label, plan, profile, totalLaps: round.laps, isWet, strategy: st, source, meta });
+      weekendProgress.strategyPredictions = { ...(weekendProgress.strategyPredictions || {}), [key]: make(match, match ? 'generated' : 'edited') };
+      if (!match && inputs) {
+        requestWhatIf(inputs, plan, {}).then((wi: any) => {
+          // Only if the plan is still the locked one
+          if (!wi?.legal || weekendProgress.selectedStrategies?.[key] !== label) return;
+          weekendProgress.strategyPredictions = { ...weekendProgress.strategyPredictions, [key]: make(wi, 'edited') };
+          syncGame();
+        }).catch(() => { /* prediction stays clean-air only */ });
+      }
+    } catch (err) {
+      console.warn('[strategy] could not store prediction', err);
+    }
+  };
 
   useEffect(() => {
     if (weekendProgress && weekendProgress.round === s.season.round && weekendProgress.raceComplete) {
@@ -217,7 +252,8 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
       setResultsData({
         metric: 'time',
         res: weekendProgress.finalClassification.results,
-        grid: weekendProgress.grid
+        grid: weekendProgress.grid,
+        strategyReviews: weekendProgress.strategyReviews,
       });
     }
   }, [weekendProgress?.raceComplete, weekendProgress?.finalClassification]);
@@ -236,110 +272,21 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     renderWeekend(root, `Advanced to Day ${s.season.currentDay}.${completedText}${facilityText}`);
   };
 
-  const handlePractice = async () => {
-    if (!raceWindowOpen) {
-      setStatusMessage(`Race weekend opens on ${raceDateLabel}. Simulate ${daysUntilRace} more day${daysUntilRace === 1 ? "" : "s"} first.`);
-      return;
-    }
-    // One practice session per weekend: re-running it would farm car XP.
-    if (weekendProgress?.practiceComplete || weekendProgress?.qualifyingComplete) {
-      setStatusMessage("Practice is over for this weekend.");
-      return;
-    }
-    setLoading(true);
-    setTimeout(() => {
-      try {
-        gainTeamCarXP(s.team!, 5);
-        refreshPlayerSetupInContext(weekendProgress?.weekendContext, round, s);
-        setResultsData({ metric: 'bestLap', res: simulatePractice(teams, round!, weekendProgress?.weekendContext, state), grid: null });
-        if (weekendProgress) weekendProgress.practiceComplete = true;
-        setPracticeRun(true);
-        setView('results');
-        setStatusMessage(`Practice complete. Car XP increased to ${s.team!.carXP}/100.`);
-        syncGame();
-      } catch (error: any) {
-        setStatusMessage(`Practice failed to simulate. ${error.message}`);
-      }
-      setLoading(false);
-    }, 1000);
-  };
-
-  const handleQuali = async () => {
-    if (!raceWindowOpen) {
-      setStatusMessage(`Race weekend opens on ${raceDateLabel}. Simulate ${daysUntilRace} more day${daysUntilRace === 1 ? "" : "s"} first.`);
-      return;
-    }
-    // One qualifying session per weekend: re-rolling the grid until pole is an exploit.
-    if (weekendProgress?.qualifyingComplete) {
-      setStatusMessage("Qualifying is complete. The grid is set for this Grand Prix.");
-      return;
-    }
-    setLoading(true);
-    setTimeout(() => {
-      try {
-        gainTeamCarXP(s.team!, 8);
-        // Parc fermé: the setup sheet is final from qualifying onwards.
-        refreshPlayerSetupInContext(weekendProgress?.weekendContext, round, s);
-        lockWeekendSetup(s);
-        const { grid, isWet } = simulateQualifying(teams, round!, weekendProgress?.weekendContext, { seed: weekendProgress?.qualiSeed });
-        
-        // Process penalties
-        const finalGrid = applyGridPenalties(s, grid);
-
-        setRaceIsWet(isWet);
-        setResultsData({ metric: 'lap', res: finalGrid, grid: null });
-        setView('results');
-        if (weekendProgress) {
-          weekendProgress.qualifyingComplete = true;
-          weekendProgress.grid = finalGrid.slice();
-          weekendProgress.isWet = isWet;
-          // One weather for the whole weekend: the race runs in qualifying's conditions.
-          if (weekendProgress.weekendContext) weekendProgress.weekendContext.isWet = isWet;
-        }
-        // Objectives re-forecast from the real grid and weather.
-        refreshRaceWeekendAfterQualifying(s, { grid: finalGrid, teams, weekendContext: weekendProgress?.weekendContext });
-        setStatusMessage(`Qualifying complete. Car XP increased to ${s.team!.carXP}/100. Race is now unlocked.`);
-        syncGame();
-      } catch (error: any) {
-        setStatusMessage(`Qualifying failed to simulate. ${error.message}`);
-      }
-      setLoading(false);
-    }, 1000);
-  };
-
   // Sprint weekends (calendar flag + the season's sprint setting)
   const sprintWeekend = Boolean(round?.sprint) && s.season.rules?.sprints !== false;
-  const sprintLaps = round ? Math.max(8, Math.round(round.laps / 3)) : 0;
 
-  const handleSprint = () => {
-    if (!weekendProgress?.qualifyingComplete) {
-      setStatusMessage("Qualifying sets the sprint grid. Run qualifying first.");
+  /**
+   * Open a session on the session view: practice, qualifying and the sprint
+   * run there (components/session); `null` opens the next one to run.
+   */
+  const openSession = (id: string | null = null) => {
+    if (!raceWindowOpen) {
+      setStatusMessage(`Race weekend opens on ${raceDateLabel}. Simulate ${daysUntilRace} more day${daysUntilRace === 1 ? "" : "s"} first.`);
       return;
     }
-    if (weekendProgress.sprintComplete) {
-      setStatusMessage("The sprint has already been run this weekend.");
-      return;
-    }
-    setLoading(true);
-    setTimeout(async () => {
-      try {
-        const seed = ((weekendProgress.weekendContext?.raceSeed ?? 0) + 1) >>> 0;
-        const { finishers, replayData } = simulateRaceEvent(teams, round!, sprintLaps, weekendProgress.grid, {}, weekendProgress.weekendContext, 'points', { seed, sprint: true });
-        s.standings = updateStandings(finishers, s.standings, SPRINT_POINTS);
-        recordSprintHistory(round!.round, round!.name, round!.circuit, finishers, s, weekendProgress.grid, replayData.seed);
-        weekendProgress.sprintComplete = true;
-        const leader = finishers[0]?.time || 0;
-        setResultsData({ metric: 'gap', res: finishers.map((f: any) => ({ ...f, gap: f.retired ? NaN : f.time - leader })), grid: weekendProgress.grid });
-        setView('results');
-        const ours = finishers.map((f: any, i: number) => ({ f, pos: i + 1 })).filter(({ f }: any) => f.team.name === s.team!.name);
-        const pts = ours.reduce((a: number, { f, pos }: any) => a + (f.retired && !f.classified ? 0 : (SPRINT_POINTS[pos - 1] || 0)), 0);
-        setStatusMessage(`Sprint complete (${sprintLaps} laps). ${ours.map(({ f, pos }: any) => `${f.driver.name.split(' ').pop()} P${pos}`).join(', ')}: ${pts} point${pts === 1 ? '' : 's'}. The Grand Prix is next.`);
-        await syncGame();
-      } catch (error: any) {
-        setStatusMessage(`Sprint failed to simulate. ${error.message}`);
-      }
-      setLoading(false);
-    }, 800);
+    setSessionView(id);
+    setView('session');
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   const openBriefingModal = (mode: 'quick_sim' | 'race_control') => {
@@ -375,43 +322,15 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     }
 
     if (mode === 'quick_sim') {
-      setLoading(true);
-      setTimeout(async () => {
-        try {
-          const result: any = simulateRaceEvent(teams, round!, round!.laps, weekendProgress?.grid, weekendProgress?.selectedStrategies, weekendProgress?.weekendContext, objectiveId);
-          const { finishers, replayData } = result;
-          
-          gainTeamXP(s.team!, 25);
-          gainTeamCarXP(s.team!, 20);
-          const standingsBefore = JSON.parse(JSON.stringify(s.standings));
-          s.standings = updateStandings(finishers, s.standings);
-          updateBestFinishes(finishers);
-          recordRaceHistory(round!.round, round!.name, round!.circuit, finishers, s.standings, state, replayData, weekendProgress?.grid);
-          const devResult = processRaceDevelopment(state, s.raceHistory[s.raceHistory.length - 1], finishers);
-          if (devResult.processed) logDevelopmentEntries(state, devResult.entries);
-          // Driver of the Week: scored while season.round is still this round
-          const dotwAward = processDriverOfTheWeek(state, s.raceHistory[s.raceHistory.length - 1]);
-
-          if (weekendProgress) {
-            weekendProgress.raceComplete = true;
-            weekendProgress.finalClassification = { results: finishers };
-          }
-          applyRoundCarDevelopmentAll(state);
-          s.season.round += 1;
-          
-          setResultsData({ metric: 'time', res: finishers, grid: weekendProgress?.grid || null, replayData, objectiveId, track: round, award: dotwAward });
-          setView('results');
-          
-          const historyRecord = s.raceHistory[s.raceHistory.length - 1];
-          const financeReport = processRaceFinance(state, historyRecord, round);
-          setStatusMessage(`${round!.name} Quick sim complete. Net finance result: ${financeReport.netProfit >= 0 ? "+" : ""}$${financeReport.netProfit}M. Car XP is now ${s.team!.carXP}/100.`);
-          await syncGame();
-        } catch(e: any) {
-           setStatusMessage(`Race failed to simulate. ${e.message}`);
-        }
-        setLoading(false);
-      }, 500);
+      // The quick race runs lap by lap on the pit wall (components/session/QuickRaceWall.tsx)
+      if (weekendCtx) beginRace(s, weekendCtx, 'RACE', { objective: objectiveId, mode: 'quick' });
+      setSessionView('RACE');
+      setView('session');
+      setStatusMessage(`${round!.name}: cars on the grid. Run the race from the pit wall.`);
+      syncGame();
     } else if (mode === 'race_control') {
+      if (weekendCtx) beginRace(s, weekendCtx, 'RACE', { objective: objectiveId, mode: 'control' });
+      syncGame();
       setLiveRaceMode(true);
     }
   };
@@ -431,6 +350,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
       recordRaceHistory(round!.round, round!.name, round!.circuit, res, s.standings, state, replayData, weekendProgress?.grid);
       const devResult = processRaceDevelopment(state, s.raceHistory[s.raceHistory.length - 1], res);
       if (devResult.processed) logDevelopmentEntries(state, devResult.entries);
+      const strategyReviews = recordStrategyReviews(state, weekendProgress, res, replayData, round);
       const dotwAward = processDriverOfTheWeek(state, s.raceHistory[s.raceHistory.length - 1]);
 
       const historyRecord = s.raceHistory[s.raceHistory.length - 1];
@@ -441,10 +361,14 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
       }
       const objId = weekendProgress?.selectedObjective || 'points';
       const financeReport = processRaceFinance(state, historyRecord, round);
+      if (weekendCtx) {
+        completeGrandPrix(s, weekendCtx, res, replayData);
+        archiveWeekend(s, weekendCtx);
+      }
       applyRoundCarDevelopmentAll(state);
       s.season.round += 1;
       
-      setResultsData({ metric: 'time', res, grid: weekendProgress?.grid || null, replayData, objectiveId: objId, track: round, award: dotwAward });
+      setResultsData({ metric: 'time', res, grid: weekendProgress?.grid || null, replayData, objectiveId: objId, track: round, award: dotwAward, strategyReviews });
       setView('results');
       validateFinalClassification(finalClassification, standingsBefore, s.standings, historyRecord);
 
@@ -454,6 +378,13 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
       setStatusMessage(`Race processing failed. ${error.message}`);
     }
     setLoading(false);
+  };
+
+  /** A quick race finished on the pit wall: same post-race processing as race control. */
+  const handleQuickRaceFinish = async (sim: any) => {
+    const { finishers, replayData } = sim.finish();
+    finishers.forEach((f: any) => Object.freeze(f));
+    await handleRaceComplete(Object.freeze({ results: Object.freeze(finishers) }), replayData);
   };
 
   const renderResults = () => {
@@ -469,6 +400,8 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
         <>
           <DriverOfTheWeekReveal award={award ?? null} appState={state} nextRoundName={nextRoundName} />
           <DetailedRaceReport results={res} grid={grid} objectiveId={objectiveId || 'points'} state={state} track={resultTrack || round} replayData={replayData} />
+          <RaceDebriefPanel results={res} replayData={replayData} playerTeam={s.team?.name} grid={grid} />
+          <StrategyReviewPanel reviews={resultsData.strategyReviews || []} calibration={(state as any).strategyCalibration} />
         </>
       );
     }
@@ -569,8 +502,16 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
   const brakingCount = geo ? analyseTrack(geo as any, intel?.corners ?? null).braking.length : null;
   const setupRuns = ensureSetupLab(s).weekend?.runs || [];
   const session = getSessionState({ raceWindowOpen, daysUntilRace, weekendProgress, practiceRun, sprintWeekend });
-  const hasResults = Boolean(resultsData);
-  const activeView: WeekendView = view === 'results' && !hasResults ? 'overview' : view === 'prep' && raceAlreadyRun ? 'overview' : view;
+  const shownSession = session.sessions.find((x: any) => x.id === (sessionView || session.nextSession?.id))
+    || [...session.sessions].reverse().find((x: any) => x.status === 'completed') || null;
+  const hasResults = Boolean(resultsData || s.previousWeekend);
+  const activeView: WeekendView = view === 'session' && (!raceWindowOpen || raceAlreadyRun) ? (resultsData ? 'results' : 'overview') : view === 'results' && !hasResults ? 'overview' : (view === 'prep' || view === 'engineer') && raceAlreadyRun ? 'overview' : view;
+  const engineerCtx = {
+    ourTeam: teams[0], teams, track: round, appState: s, weekendContext: weekendProgress?.weekendContext || null,
+    isWet: Boolean(weekendProgress?.isWet ?? raceWeekend?.weather?.isWet),
+    roundStrategies: (strategies as any)[round.round] || null,
+    remainingTracks: activeCalendar.filter((r: any) => r.round > round.round),
+  };
 
   const onNavigate = async (screen: string, tab?: string) => {
     if (screen === 'prep') { setView('prep'); window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); return; }
@@ -597,7 +538,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
         raceDateLabel={raceDateLabel} daysUntilRace={daysUntilRace} weather={raceWeekend?.weather}
         session={session} view={activeView} setView={setView} hasResults={hasResults}
         loading={loading} canAdvanceDay={canAdvanceDay}
-        onPractice={handlePractice} onQuali={handleQuali} onSprint={handleSprint}
+        onOpenSession={openSession} activeSessionId={activeView === 'session' ? shownSession?.id ?? null : null}
         onQuickSim={() => openBriefingModal('quick_sim')} onRaceControl={() => openBriefingModal('race_control')}
         onAdvanceDay={advanceDay} statusMessage={statusMessage}
       />
@@ -625,7 +566,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
           {activeView === 'prep' && (
             <div className="wk-ws">
               {raceWindowOpen ? (
-                <SetupConsole appState={s} track={round} drivers={activeDrivers} locked={Boolean(weekendProgress?.qualifyingComplete)} onSetupChanged={setupChanged} />
+                <SetupConsole appState={s} track={round} drivers={activeDrivers} locked={Boolean(session.parcFerme)} onSetupChanged={setupChanged} />
               ) : (
                 <section className="wk-col wk-setup" aria-labelledby="wk-setup-title">
                   <div className="wk-col-head"><h2 id="wk-setup-title" className="wk-panel-title"><span className="wk-code">01</span>Car setup</h2></div>
@@ -658,8 +599,15 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
                   weekendContext={weekendProgress.weekendContext}
                   selectedStrategies={weekendProgress.selectedStrategies}
                   rainProbability={rainProb}
+                  generated={generatedDry}
+                  whatIfInputs={generated.dry?.inputs || null}
+                  injected={injectedPlan}
+                  activeDriver={stratDriver}
+                  onActiveDriver={setStratDriver}
+                  onPlansChange={setEditorPlans}
                   onLock={(labels: Record<string, string>) => {
                     Object.assign(weekendProgress.selectedStrategies, labels);
+                    Object.entries(labels).forEach(([n, l]) => storePrediction(n, n, String(l), false));
                     setStatusMessage(`Strategy locked: ${Object.entries(labels).map(([n, l]) => `${String(n).split(' ').pop()} ${String(l).replace(/\s*->\s*/g, '–').replace('(Custom: pit ', '(pit ')}`).join(' · ')}.`);
                     syncGame();
                   }}
@@ -669,6 +617,54 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
               )}
             </div>
           )}
+          {activeView === 'prep' && weekendProgress && activeDrivers.length > 0 && (generated.dry || generated.wet) && (
+            <StrategyRoom
+              generated={generated}
+              drivers={activeDrivers}
+              track={round}
+              activeDriver={stratDriver}
+              onActiveDriver={setStratDriver}
+              editorPlans={editorPlans}
+              wetLabels={wetLabels}
+              count={stratCount}
+              calibration={(s as any).strategyCalibration?.summary || null}
+              onCount={(n) => { setStratCount(n); weekendProgress.strategyCount = n; }}
+              onUseDry={(name, strat) => {
+                setInjectedPlan({ name, plan: strat.plan, nonce: Date.now() });
+                setStatusMessage(`${String(name).split(' ').pop()}: ${strat.letter} ${strat.name} loaded into the editor. Lock it in to race it.`);
+              }}
+              onUseWet={(name, strat) => {
+                weekendProgress.selectedStrategies[wetPlanKey(name)] = strat.label;
+                storePrediction(wetPlanKey(name), name, strat.label, true, strat);
+                setWetLabels((prev) => ({ ...prev, [name]: strat.label }));
+                setStatusMessage(`${String(name).split(' ').pop()}'s wet plan: ${strat.letter} ${strat.name}. Used only if the race starts wet.`);
+                syncGame();
+              }}
+            />
+          )}
+
+          {activeView === 'engineer' && (
+            <div className="wk-engineer">
+              <EngineerDesk mode="pre" variant="page" pre={engineerCtx} />
+            </div>
+          )}
+
+          {activeView === 'session' && weekendCtx && (
+            <SessionStage
+              key={shownSession?.id || 'none'}
+              s={s} ctx={weekendCtx} session={shownSession} sessions={session.sessions} weather={raceWeekend?.weather}
+              onChanged={() => { setWeekendTick((n) => n + 1); if (typeof weekendProgress?.isWet === 'boolean') setRaceIsWet(weekendProgress.isWet); }}
+              onStatus={(m: string) => { if (m) setStatusMessage(m); }}
+              onContinue={() => { setSessionView(null); window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); }}
+              onShowResults={(id: string) => { setSessionView(id); window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); }}
+              onStartGrandPrix={(mode: 'quick_sim' | 'race_control') => openBriefingModal(mode)}
+              onOpenRaceControl={() => setLiveRaceMode(true)}
+              onGrandPrixFinish={handleQuickRaceFinish}
+              raceControlLive={liveRaceMode}
+            />
+          )}
+
+          {activeView === 'results' && !resultsData && s.previousWeekend && <PreviousWeekend s={s} />}
 
           {activeView === 'results' && resultsData && (
             <div className="wk-results" key={resultsData.metric}>{renderResults()}</div>
@@ -685,14 +681,24 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
           selectedObjective={briefingSelectedObjective}
           setSelectedObjective={setBriefingSelectedObjective}
           raceWeekend={raceWeekend}
-          briefingData={{
-            expectedFinish: 'P' + (roundStrats.length > 0 && roundStrats[0].rank ? roundStrats[0].rank + 4 : 8),
-            confidence: roundStrats.length > 0 ? roundStrats[0].confidence : 75,
-            rivalTeam: rivals[0]?.name || 'Rivals',
-            isWet: raceIsWet,
-            strategyType: roundStrats.length > 0 ? roundStrats[0].label : 'Balanced',
-            startTyre: 'Medium'
-          }}
+          briefingData={(() => {
+            // From the strategy generator: the locked plan's prediction, else the recommended strategy
+            const lead = activeDrivers[0]?.name;
+            const set = raceIsWet ? generated.wet : generated.dry;
+            const strats = lead ? set?.results?.[lead]?.strategies || [] : [];
+            const locked = lead ? weekendProgress?.selectedStrategies?.[raceIsWet ? wetPlanKey(lead) : lead] : null;
+            const pick = strats.find((x: any) => x.label === locked) || strats.find((x: any) => x.recommended) || null;
+            const pred = lead ? weekendProgress?.strategyPredictions?.[raceIsWet ? wetPlanKey(lead) : lead] : null;
+            const mean = pick?.sim?.meanFinish ?? pred?.predicted?.meanFinish ?? null;
+            return {
+              expectedFinish: mean != null ? `P${Math.round(mean)}` : '–',
+              confidence: pick ? Math.round(pick.confidence.value * 100) : null,
+              rivalTeam: rivals[0]?.name || 'Rivals',
+              isWet: raceIsWet,
+              strategyType: pick ? `${pick.letter} · ${pick.name}` : locked ? String(locked).split('(')[0].trim() : 'Not generated yet',
+              startTyre: pick?.plan?.compounds?.[0] || pred?.plan?.compounds?.[0] || '–',
+            };
+          })()}
         />
 
     </div>

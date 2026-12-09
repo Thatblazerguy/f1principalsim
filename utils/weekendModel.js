@@ -14,34 +14,50 @@ import { constructorEntries, driverEntries, getConstructorOrder } from "./champi
 import { CIRCUIT_LIBRARY } from "../fia/circuitLibrary.js";
 import { COMPONENT_CATALOG, getActiveComponent, ensureEngineeringState } from "./engineeringSystem.js";
 import { formatSeasonDate } from "./seasonTimeline.js";
+import { weekendSummary } from "../game/weekend/weekendState.js";
+import { WEEKEND_FORMATS } from "../game/weekend/regulations.js";
 
 const ord = (n) => { const s = ["th", "st", "nd", "rd"]; const v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 export { ord };
 
 // ─── Sessions ────────────────────────────────────────────────────────────────
 /**
- * Where the weekend is. Practice is optional in the game; qualifying unlocks
- * the race. All track sessions run on race day once the window opens.
+ * Where the weekend is, from the session state machine (game/weekend/weekendState.js).
+ * Every track session runs once the race window opens, in the format's order.
+ * Kept for older callers: steps / current / next / *Done flags.
  */
-export function getSessionState({ raceWindowOpen, daysUntilRace, weekendProgress, practiceRun, sprintWeekend = false }) {
-  const qualiDone = !!weekendProgress?.qualifyingComplete;
-  const raceDone = !!weekendProgress?.raceComplete;
-  // Sprint weekends: the sprint runs from the qualifying grid before the Grand Prix
-  const sprintDone = !sprintWeekend || !!weekendProgress?.sprintComplete;
-  const steps = [
-    { id: "practice", label: "Practice", status: !raceWindowOpen ? "locked" : practiceRun || qualiDone ? "done" : "open" },
-    { id: "qualifying", label: "Qualifying", status: !raceWindowOpen ? "locked" : qualiDone ? "done" : "next" },
-    ...(sprintWeekend ? [{ id: "sprint", label: "Sprint", status: !raceWindowOpen || !qualiDone ? "locked" : sprintDone ? "done" : "next" }] : []),
-    { id: "race", label: "Race", status: !raceWindowOpen ? "locked" : raceDone ? "done" : qualiDone && sprintDone ? "next" : "locked" },
-  ];
-  let current; let next;
-  if (raceDone) { current = "Race complete"; next = "Simulate days to reach the next round"; }
-  else if (!raceWindowOpen) { current = "Factory days"; next = `Track opens in ${daysUntilRace} day${daysUntilRace === 1 ? "" : "s"}`; }
-  else if (!qualiDone) { current = practiceRun ? "Practice run" : "Track open"; next = "Qualifying today"; }
-  else if (!sprintDone) { current = "Parc fermé"; next = "Sprint today"; }
-  else { current = "Parc fermé"; next = "Race today"; }
-  const practiceDone = !!(practiceRun || weekendProgress?.practiceComplete || qualiDone);
-  return { steps, current, next, practiceDone, qualiDone, sprintWeekend, sprintDone, raceDone, live: raceWindowOpen && !raceDone };
+export function getSessionState({ raceWindowOpen, daysUntilRace, weekendProgress, practiceRun = false, sprintWeekend = false }) {
+  const format = weekendProgress?.format ? WEEKEND_FORMATS[weekendProgress.format] : sprintWeekend ? WEEKEND_FORMATS.sprint : WEEKEND_FORMATS.standard;
+  const summary = weekendSummary(weekendProgress || {}, { raceWindowOpen, daysUntilRace, format });
+  const STEP_ID = { FP1: "fp1", FP2: "fp2", FP3: "fp3", SQ: "sprint-qualifying", SPRINT: "sprint", Q: "qualifying", RACE: "race" };
+  const steps = summary.sessions.map((x) => ({
+    id: STEP_ID[x.id] || x.id.toLowerCase(),
+    sessionId: x.id,
+    label: x.short,
+    day: x.day,
+    kind: x.kind,
+    sessionStatus: x.status,
+    status: x.status === "completed" ? "done" : x.status === "upcoming" ? "locked" : "next",
+  }));
+  const isDone = (id) => summary.sessions.find((x) => x.id === id)?.status === "completed";
+  const practiceDone = Boolean(practiceRun) || summary.sessions.some((x) => x.kind === "practice" && x.status === "completed" && !x.record?.skipped);
+  const qualiDone = isDone("Q");
+  const sprintDone = format.id !== "sprint" || isDone("SPRINT");
+  return {
+    steps,
+    sessions: summary.sessions,
+    nextSession: summary.next,
+    format: format.id,
+    current: summary.current,
+    next: summary.nextLabel,
+    practiceDone,
+    qualiDone,
+    sprintWeekend: format.id === "sprint",
+    sprintDone,
+    raceDone: summary.raceDone,
+    parcFerme: summary.parcFerme,
+    live: raceWindowOpen && !summary.raceDone,
+  };
 }
 
 // ─── Power unit ──────────────────────────────────────────────────────────────

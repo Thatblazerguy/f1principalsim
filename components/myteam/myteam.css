@@ -1,0 +1,218 @@
+/* My Team — constructor headquarters (mt-). Team colours arrive as --tp/--ts/--ta/--tm. */
+.mt-root { --l1: rgba(var(--ink), 0.08); --l2: rgba(var(--ink), 0.14); --t1: var(--hub-t1); --t2: var(--hub-t2); --t3: var(--hub-t3);
+  font-family: 'Formula1-Regular', sans-serif; color: var(--t1); display: flex; flex-direction: column; gap: 14px; padding-bottom: 96px; }
+.mt-root button, .mt-root input, .mt-root select { font: inherit; color: inherit; }
+.mt-root :is(button, input, select):focus-visible { outline: 2px solid rgba(var(--ink), 0.55); outline-offset: 2px; }
+.mt-kicker { margin: 0 0 4px; font-size: 11px; color: var(--t3); }
+.mt-muted { color: var(--t3); font-size: 12px; line-height: 1.55; margin: 8px 0 0; }
+.mt-empty { color: var(--t2); font-size: 13px; margin: 6px 0 0; }
+.mt-err { color: var(--hub-neg); font-size: 11px; }
+.mt-h3 { margin: 0 0 12px; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; }
+.mt-panel { background: var(--hub-surf); border: 1px solid var(--l1); border-radius: 12px; padding: 16px; min-width: 0; }
+.mt-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mt-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.mt-split.is-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mt-sticky { position: sticky; top: 84px; }
+.mt-flash { margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--hub-raise); border: 1px solid var(--l1); border-left: 3px solid var(--tm); font-size: 13px; }
+.mt-flash.is-err { border-left-color: var(--hub-neg); }
+
+/* Header + tabs */
+.mt-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.mt-head-id { display: flex; align-items: center; gap: 14px; }
+.mt-title { margin: 0; font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: clamp(22px, 2.4vw, 32px); line-height: 1.05; }
+.mt-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--hub-well); border: 1px solid var(--l1); overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.mt-tabs button { position: relative; border: 0; background: none; padding: 0 12px; height: 32px; border-radius: 7px; cursor: pointer; color: var(--t2); white-space: nowrap; font-family: 'Formula1-Bold', sans-serif; font-size: 12px; }
+.mt-tabs button.is-on { color: var(--t1); }
+.mt-tab-ind { position: absolute; inset: 0; border-radius: 7px; background: var(--hub-raise); box-shadow: inset 0 -2px 0 var(--tm); }
+.mt-tab-in { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Crest + palette */
+.mt-crest { display: block; flex-shrink: 0; filter: drop-shadow(0 8px 24px rgba(0,0,0,.35)); }
+.mt-palette { display: flex; width: 100%; max-width: 280px; border-radius: 3px; overflow: hidden; }
+.mt-palette i { display: block; }
+.sm-tile { display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; flex-shrink: 0; }
+.sm-tile.is-logo { box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.sm-tile.is-plain { background: rgba(var(--ink), 0.07); border: 1px solid var(--l1); color: var(--t1); font-family: 'Formula1-Bold', sans-serif; }
+
+/* Hero */
+.mt-hero { position: relative; overflow: hidden; border-radius: 16px; border: 1px solid var(--l1); background:
+  radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tp) 34%, transparent), transparent 60%),
+  radial-gradient(80% 70% at 100% 100%, color-mix(in srgb, var(--ts) 18%, transparent), transparent 70%), #08080a;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto 1fr; gap: 0 20px; padding: 24px; }
+.mt-hero-id { display: flex; gap: 20px; align-items: center; grid-column: 1; }
+.mt-team-name { margin: 0 0 8px; font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: clamp(22px, 2.6vw, 38px); line-height: 1.05; color: #fff; text-wrap: balance; }
+.mt-team-name.is-sm { font-size: 22px; color: var(--t1); }
+.mt-sub { margin: 0 0 12px; font-size: 13px; color: rgba(255,255,255,.7); }
+.mt-hero-stats { grid-column: 1; align-self: end; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 24px 0 0; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.08); }
+.mt-hero-stats div { background: rgba(8,8,10,.72); padding: 14px 16px; }
+.mt-hero-stats dt { font-size: 11px; color: rgba(255,255,255,.6); margin-bottom: 4px; }
+.mt-hero-stats dd { margin: 0; font-family: 'Formula1-Bold', sans-serif; font-size: 26px; color: #fff; font-variant-numeric: tabular-nums; }
+.mt-hero-stats em { font-style: normal; font-family: 'Formula1-Regular', sans-serif; font-size: 12px; color: rgba(255,255,255,.55); margin-left: 6px; }
+.mt-hero .mt-stage { grid-column: 2; grid-row: 1 / span 2; border: 0; background: transparent; }
+
+/* 3D stage */
+.mt-stage { position: relative; border-radius: 12px; overflow: hidden; background: #070708; border: 1px solid var(--l1); min-height: 280px; }
+.mt-stage-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--t3); font-size: 13px; }
+.mt-views { position: absolute; top: 12px; right: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: rgba(10,10,12,.75); backdrop-filter: blur(8px); }
+.mt-views button { border: 0; background: none; color: rgba(255,255,255,.65); font-size: 12px; padding: 4px 9px; border-radius: 6px; cursor: pointer; }
+.mt-views button.is-on { background: rgba(255,255,255,.12); color: #fff; }
+.mt-stage-hint { position: absolute; left: 12px; bottom: 12px; display: inline-flex; gap: 6px; align-items: center; font-size: 11px; color: rgba(255,255,255,.5); pointer-events: none; }
+
+/* Lineup + partners */
+.mt-lineup { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.mt-driver { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; background: var(--hub-well); }
+.mt-driver .kit-svg { width: 92px; height: auto; flex-shrink: 0; }
+.mt-driver strong, .mt-partners strong { display: block; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 14px; }
+.mt-driver em, .mt-partners em { font-style: normal; font-size: 12px; color: var(--t3); }
+.mt-partners { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.mt-partners li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* Identity */
+.mt-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.mt-preset { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--l1); background: var(--hub-well); cursor: pointer; text-align: left; font-size: 12px; transition: border-color 150ms, transform 150ms; }
+.mt-preset:hover { border-color: var(--l2); }
+.mt-preset.is-on { border-color: var(--tm); box-shadow: inset 0 0 0 1px var(--tm); }
+.mt-preset .mt-palette { max-width: none; }
+.mt-colors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mt-color label { display: block; font-size: 12px; color: var(--t2); margin-bottom: 6px; }
+.mt-color label em { color: var(--t3); font-style: normal; }
+.mt-color-row { display: flex; gap: 8px; }
+.mt-color input[type=color] { width: 44px; height: 38px; padding: 0; border: 1px solid var(--l2); border-radius: 8px; background: none; cursor: pointer; }
+.mt-color input[type=text], .mt-form input[type=text], .mt-form select { height: 38px; border-radius: 8px; border: 1px solid var(--l2); background: var(--hub-well); padding: 0 10px; min-width: 0; flex: 1; font-family: 'Formula1-Bold', sans-serif; font-size: 13px; text-transform: uppercase; }
+.mt-form select, .mt-form input[type=text] { text-transform: none; width: 100%; }
+.mt-color input[aria-invalid=true] { border-color: var(--hub-neg); }
+.mt-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mt-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--t2); }
+.mt-form .mt-check { flex-direction: row; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.mt-seg { grid-column: 1 / -1; display: flex; gap: 4px; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+.mt-seg legend { font-size: 12px; color: var(--t2); margin-bottom: 6px; width: 100%; }
+.mt-seg button { border: 1px solid var(--l1); background: var(--hub-well); border-radius: 7px; padding: 6px 12px; cursor: pointer; font-size: 12px; }
+.mt-seg button.is-on { border-color: var(--tm); background: var(--hub-raise); }
+.mt-seg.is-inline { margin: 8px 0 12px; }
+.mt-preview-id { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.mt-preview-id strong { display: block; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 16px; margin-bottom: 8px; }
+.mt-tower { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; }
+.mt-tower div { display: grid; grid-template-columns: 22px 4px 1fr auto; gap: 10px; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px; background: var(--hub-well); font-family: 'Formula1-Bold', sans-serif; font-size: 12px; }
+.mt-tower div.is-mine { background: color-mix(in srgb, var(--tm) 14%, var(--hub-well)); }
+.mt-tower i { height: 16px; border-radius: 2px; }
+.mt-tower em { font-style: normal; color: var(--t3); font-family: 'Formula1-Regular', sans-serif; }
+.mt-bar { height: 8px; border-radius: 4px; background: rgba(var(--ink), .08); overflow: hidden; margin-bottom: 14px; }
+.mt-bar i { display: block; height: 100%; }
+.mt-preview-kit .kit-svg { width: 100%; max-width: 260px; display: block; margin: 0 auto; }
+
+/* Livery */
+.mt-livery { display: flex; flex-direction: column; gap: 14px; }
+.mt-patterns { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.mt-pattern { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--l1); background: var(--hub-well); cursor: pointer; text-align: left; font-size: 12px; }
+.mt-pattern.is-on { border-color: var(--tm); box-shadow: inset 0 0 0 1px var(--tm); }
+.mt-pattern-sw { display: flex; height: 18px; border-radius: 3px; overflow: hidden; }
+.mt-pattern-sw i { flex: 1; }
+.mt-zones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mt-zones li { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+.mt-roles { display: flex; gap: 6px; }
+.mt-roles button { width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--l2); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.mt-roles button.is-on { outline: 2px solid var(--t1); outline-offset: 1px; }
+.mt-history { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mt-history li { display: grid; grid-template-columns: 100px 160px 140px 1fr; gap: 12px; align-items: center; font-size: 13px; padding: 8px 10px; border-radius: 8px; background: var(--hub-well); }
+.mt-history strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; }
+.mt-history em { font-style: normal; color: var(--t3); font-size: 12px; }
+
+/* Kit */
+.mt-kit { display: flex; flex-direction: column; gap: 14px; }
+.kit-svg { display: block; width: 100%; height: auto; }
+.mt-kit-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding: 24px; border-radius: 16px; border: 1px solid var(--l1);
+  background: radial-gradient(80% 80% at 30% 40%, color-mix(in srgb, var(--tp) 22%, transparent), transparent 70%), var(--hub-surf); }
+.mt-kit-suit .kit-svg { max-height: 520px; margin: 0 auto; width: auto; max-width: 100%; }
+.mt-kit-helmet .kit-svg { max-width: 280px; margin: 4px 0 12px; }
+.mt-kit-logos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.mt-kit-logos div { padding: 8px 10px; border-radius: 8px; background: var(--hub-well); }
+.mt-kit-logos dt { font-size: 11px; color: var(--t3); }
+.mt-kit-logos dd { margin: 2px 0 0; font-family: 'Formula1-Bold', sans-serif; font-size: 13px; }
+.mt-kit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.mt-kit-item { margin: 0; padding: 16px; border-radius: 12px; background: var(--hub-surf); border: 1px solid var(--l1); }
+.mt-kit-item .kit-svg { max-height: 230px; margin: 0 auto; width: auto; max-width: 100%; }
+.mt-kit-item figcaption, .mt-env figcaption { margin-top: 10px; font-size: 12px; color: var(--t2); text-align: center; }
+.mt-env { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mt-env figure { margin: 0; }
+.mt-env .kit-svg { border-radius: 8px; }
+
+/* Placements */
+.mt-place { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 14px; align-items: start; }
+.mt-place-list { position: sticky; top: 84px; }
+.mt-place-tier { margin-bottom: 12px; display: flex; flex-direction: column; gap: 4px; }
+.mt-place-c { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; border: 1px solid var(--l1); background: var(--hub-well); cursor: pointer; text-align: left; }
+.mt-place-c.is-on { border-color: var(--tm); box-shadow: inset 2px 0 0 var(--tm); }
+.mt-place-c strong { display: block; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; }
+.mt-place-c em { font-style: normal; font-size: 11px; color: var(--t3); }
+.mt-zone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.mt-zone { padding: 10px; border-radius: 10px; border: 1px solid var(--l1); background: var(--hub-well); display: flex; flex-direction: column; gap: 8px; transition: border-color 150ms, opacity 150ms; }
+.mt-zone.is-allowed { border-color: color-mix(in srgb, var(--tm) 70%, transparent); }
+.mt-zone.is-blocked { opacity: .45; }
+.mt-zone-top { display: flex; justify-content: space-between; font-size: 12px; }
+.mt-zone-top strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; }
+.mt-zone-top em { font-style: normal; color: var(--t3); }
+.mt-zone ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mt-zone li { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 4px 6px; border-radius: 6px; background: var(--hub-raise); }
+.mt-zone li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-zone li em { font-style: normal; color: var(--t3); font-size: 11px; }
+.mt-zone li button { border: 0; background: none; cursor: pointer; color: var(--t3); display: grid; place-items: center; padding: 2px; }
+.mt-zone li.is-empty { background: none; color: var(--t3); padding-left: 0; }
+.mt-zone-add { border: 1px dashed var(--tm); background: none; border-radius: 6px; padding: 6px; font-size: 12px; cursor: pointer; }
+
+/* Commercial */
+.mt-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--l1); border-radius: 10px; overflow: hidden; }
+.mt-kpis div { background: var(--hub-surf); padding: 14px 16px; }
+.mt-kpis span { display: block; font-size: 11px; color: var(--t3); margin-bottom: 4px; }
+.mt-kpis strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 24px; font-variant-numeric: tabular-nums; }
+.mt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mt-table th { text-align: left; font-weight: 400; font-size: 11px; color: var(--t3); padding: 6px 8px; border-bottom: 1px solid var(--l1); }
+.mt-table td { padding: 8px; border-bottom: 1px solid var(--l1); font-variant-numeric: tabular-nums; }
+.mt-cell-id { display: inline-flex; align-items: center; gap: 8px; font-family: 'Formula1-Bold', sans-serif; }
+.is-warn { color: var(--hub-warn); font-weight: 400; }
+.mt-clauses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+.mt-clauses strong { display: block; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; }
+.mt-clauses span { color: var(--t2); line-height: 1.5; }
+.mt-clauses em { display: block; font-style: normal; color: var(--t3); margin-top: 2px; }
+.mt-proj { display: flex; flex-direction: column; gap: 8px; }
+.mt-proj div { display: grid; grid-template-columns: 80px 1fr 70px; gap: 10px; align-items: center; font-size: 12px; }
+.mt-proj i { height: 10px; border-radius: 5px; background: rgba(var(--ink), .07); overflow: hidden; }
+.mt-proj b { display: block; height: 100%; background: var(--tm); transform-origin: left; transition: transform 500ms cubic-bezier(.22,1,.36,1); }
+.mt-proj strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; text-align: right; }
+
+/* Save bar */
+.mt-savebar { position: fixed; left: calc(256px + 24px); right: 24px; bottom: 88px; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 12px;
+  background: rgba(var(--bg-rgb), .92); backdrop-filter: blur(12px); border: 1px solid var(--l2); box-shadow: 0 12px 40px rgba(0,0,0,.4); font-size: 13px; }
+.mt-savebar span { flex: 1; color: var(--t2); }
+
+@media (max-width: 1100px) {
+  .mt-hero { grid-template-columns: 1fr; }
+  .mt-hero .mt-stage { grid-column: 1; grid-row: auto; margin-top: 16px; height: 320px !important; }
+  .mt-split, .mt-split.is-even, .mt-place, .mt-kit-hero, .mt-env { grid-template-columns: 1fr; }
+  .mt-sticky, .mt-place-list { position: static; }
+  .mt-kit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mt-history li { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 768px) {
+  .mt-savebar { left: 16px; right: 16px; flex-wrap: wrap; }
+  .mt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mt-colors, .mt-form { grid-template-columns: 1fr; }
+  .mt-hero { padding: 16px; }
+  .mt-hero-id { flex-direction: column; align-items: flex-start; }
+  .mt-kit-grid { grid-template-columns: 1fr; }
+  .mt-table { display: block; overflow-x: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .mt-proj b { transition: none; } }
+
+/* Sponsor logo colour */
+.mt-logo-color { margin-top: 14px; padding: 12px; border-radius: 10px; border: 1px solid var(--l1); background: var(--hub-well); display: grid; gap: 10px; }
+.mt-logo-color-head { display: flex; align-items: center; gap: 10px; }
+.mt-logo-color-head strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; }
+.mt-logo-chip { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 40px; border-radius: 8px; flex-shrink: 0; font-size: 9px; overflow: hidden; }
+.mt-logo-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.mt-logo-swatches button, .mt-logo-custom { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; border: 1px solid var(--l1); background: transparent; color: var(--t2); font-size: 11px; cursor: pointer; }
+.mt-logo-swatches button:hover, .mt-logo-custom:hover { border-color: var(--l2); color: var(--t1); }
+.mt-logo-swatches button.is-on, .mt-logo-custom.is-on { border-color: var(--tm); color: var(--t1); box-shadow: inset 0 0 0 1px var(--tm); }
+.mt-logo-swatches button span { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.mt-logo-custom input[type=color] { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.mt-logo-custom input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.mt-logo-custom input[type=color]::-webkit-color-swatch { border: none; border-radius: 50%; }

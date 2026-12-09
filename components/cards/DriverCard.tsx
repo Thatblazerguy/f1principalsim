@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 import { Check, Maximize2 } from 'lucide-react';
 import { RARITY_INFO, type CardModel } from './driverCardModel.ts';
+import { offlineFlag } from '../../data/offlineAssets.js';
 import './cardBase.css';
 import './driverCards.css';
 
@@ -30,7 +31,7 @@ export function Flag({ code, country, width }: { code: string; country?: string 
     <img
       className="dc-flag"
       style={width ? { width } : undefined}
-      src={`https://flagcdn.com/w80/${code.toLowerCase()}.png`}
+      src={offlineFlag(code) || `https://flagcdn.com/w80/${code.toLowerCase()}.png`}
       alt={country ?? code}
       title={country ?? code}
       loading="lazy"

@@ -8,6 +8,10 @@ import { ensureFinanceState } from "./utils/financeSystem.js";
 import { ensureEngineeringState } from "./utils/engineeringSystem.js";
 import { calendar } from "./data/calendar.js";
 import { connectRaceIntelService } from "./game/ai/raceIntelService.js";
+import { initDesktop } from "./lib/desktop.js";
+import { openSlot, takePendingSlot } from "./lib/saveSlots.js";
+import { ensureSponsorship } from "./game/sponsorship/registry.js";
+import { ensureAllBranding, applyTeamBranding } from "./utils/teamBranding.js";
 
 function setupDemoState() {
   resetAiTeams();
@@ -26,6 +30,9 @@ function setupDemoState() {
   state.isDemo = true;
   ensureFinanceState(state);
   ensureEngineeringState(state);
+  ensureSponsorship(state);
+  ensureAllBranding(state);
+  applyTeamBranding(state.team);
 }
 
 async function renderRaceControlDemo(root) {
@@ -65,10 +72,14 @@ const DEMO_SCREENS = {
   history:     async (root) => (await import("./screens/history.tsx")).renderHistory(root),
   standings:   async (root) => (await import("./screens/leaderboard.tsx")).renderLeaderboard(root),
   finance:     async (root) => (await import("./screens/finance.tsx")).renderFinance(root),
+  myteam:      async (root) => (await import("./screens/myTeam.tsx")).renderMyTeam(root),
+  sponsors:    async (root) => (await import("./screens/sponsors.tsx")).renderSponsors(root),
   setup:       async (root) => (await import("./screens/setup.tsx")).renderSetup(root),
 };
 
 async function boot() {
+  // Mac app: offline play, save files, window chrome, updater (no-op on the web)
+  await initDesktop();
   // Optional Python race-intelligence service: fetched in the background, never blocks start-up
   connectRaceIntelService();
   await syncDriversFromOpenF1();
@@ -83,6 +94,21 @@ async function boot() {
     params.delete("screen");
     const query = params.toString();
     window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : "") + window.location.hash);
+  }
+
+  // Switching careers reloads the page (so nothing from the previous career
+  // stays in memory) and asks for the chosen save here.
+  const pending = takePendingSlot();
+  if (pending) {
+    try {
+      const next = await openSlot(pending);
+      if (next === "dashboard") (await import("./screens/dashboard.tsx")).renderDashboard(root);
+      else (await import("./screens/setup.tsx")).renderSetup(root);
+    } catch (err) {
+      console.error("Could not open the chosen save:", err);
+      (await import("./screens/saves.tsx")).renderSaves(root);
+    }
+    return;
   }
 
   const openDemo = import.meta.env.DEV && screen ? DEMO_SCREENS[screen] : null;

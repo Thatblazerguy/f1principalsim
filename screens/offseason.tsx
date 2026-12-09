@@ -5,6 +5,8 @@ import { drivers, getDriverHeadshotUrl } from "../data/drivers.js";
 import { renderDashboard } from "./dashboard.tsx";
 import { getTeamRoster, getActiveDrivers, setTeamActiveDrivers, ensureTeamState } from "../utils/teamState.js";
 import { rotateSponsorOffers } from "../utils/sponsorDeals.js";
+import { ensureSponsorship, expireContracts, releaseAllPlayerContracts, runAiSponsorMarket } from "../game/sponsorship/registry.js";
+import { snapshotSeasonLivery } from "../utils/teamBranding.js";
 import { syncGame } from "../lib/supabaseApi.js";
 import { getRoundRaceDay } from "../utils/seasonTimeline.js";
 import { runSeasonEnd, applySeasonRollover, processEndOfSeasonFinancials } from "../game/seasonRollover.js";
@@ -117,12 +119,15 @@ async function startNextSeason(root: HTMLElement, keepSponsors: boolean, rules: 
     setTeamActiveDrivers(s.team!, roster.slice(0, 2).map((driver: any) => driver.name));
   }
 
-  if (!keepSponsors) {
-    s.team!.sponsorSlots = {}; 
-    s.team!.sponsor = null;
-  }
-  
-  rotateSponsorOffers(s);
+  // Keep this season's livery in the team's history before anything changes.
+  snapshotSeasonLivery(s, s.season.year || 1);
+
+  // Sponsors: the player's choice first (release all, no buy-out at the
+  // season boundary), then every contract that ends this season returns to
+  // the pool (AI teams may renew theirs), then AI teams sign from what is left.
+  ensureSponsorship(s, { seedAi: false });
+  if (!keepSponsors) releaseAllPlayerContracts(s);
+  expireContracts(s, (s.season.year || 1) + 1);
 
   // Development and progression for the season just finished. Runs BEFORE the
   // standings reset below so AI development, ATR and driver progression use
@@ -237,7 +242,11 @@ async function startNextSeason(root: HTMLElement, keepSponsors: boolean, rules: 
     });
   }
   */
-  
+
+  // New season: AI teams fill any open sponsor slots from the shared pool.
+  runAiSponsorMarket(s);
+  rotateSponsorOffers(s);
+
   await syncGame();
   renderDashboard(root);
 }

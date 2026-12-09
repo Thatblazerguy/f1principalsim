@@ -1,72 +1,493 @@
-export const sponsors = [
-  // TITLE SPONSORS
-  { id: "sp_t_1", slot: "Title", name: "Fly Emirates", industry: "Aviation", bonus: 35.0, fee: 4.80, perk: "Global Reach: +10% Fan Growth per win." },
-  { id: "sp_t_2", slot: "Title", name: "Etihad Airways", industry: "Aviation", bonus: 32.0, fee: 4.60, perk: "Aerolink: +3% Aero development speed." },
-  { id: "sp_t_3", slot: "Title", name: "Oracle", industry: "Tech/Cloud", bonus: 30.0, fee: 4.50, perk: "Data Edge: +3% Strategy Accuracy." },
-  { id: "sp_t_4", slot: "Title", name: "Mastercard", industry: "FinTech", bonus: 28.0, fee: 4.20, perk: "Priceless: +5% Weekly Merch Sales." },
-  { id: "sp_t_5", slot: "Title", name: "HP", industry: "Computing", bonus: 25.0, fee: 3.80, perk: "Precision: -5% Pit Stop Time." },
-  { id: "sp_t_6", slot: "Title", name: "Petronas", industry: "Energy", bonus: 22.0, fee: 3.50, perk: "Thermal: +2% Engine Reliability." },
-  { id: "sp_t_7", slot: "Title", name: "Aramco", industry: "Energy", bonus: 20.0, fee: 3.60, perk: "Sustainable: -5% Fuel Weight." },
-  { id: "sp_t_8", slot: "Title", name: "Revolut", industry: "Banking", bonus: 18.0, fee: 3.20, perk: "Fast Finance: -10% Facility Upgrade costs." },
-  { id: "sp_t_9", slot: "Title", name: "Atlassian", industry: "Software", bonus: 18.0, fee: 3.00, perk: "Teamwork: +3% Staff Morale." },
+/**
+ * Sponsor database, sponsorship tiers, contract slots and branding zones.
+ *
+ * Real companies appear by name only. The game never draws their logos: on
+ * the car, kit and in menus a real brand is set as a plain wordmark in the
+ * game's own typeface. Fictional brands carry their own original marks
+ * (`mark` + `colors`), drawn by components/myteam/SponsorMark.tsx.
+ *
+ * Money is in $M. A contract's per-race income is what finance pays each race
+ * weekend (`monthlyIncome`, the name older saves use).
+ */
 
-  // KIT SPONSORS
-  { id: "sp_k_1", slot: "Kit", name: "Nike", industry: "Apparel", bonus: 12.0, fee: 1.60, perk: "Elite: +2 Driver Market Value." },
-  { id: "sp_k_2", slot: "Kit", name: "Adidas", industry: "Apparel", bonus: 10.0, fee: 1.40, perk: "Performance: +2% Driver Pace." },
-  { id: "sp_k_3", slot: "Kit", name: "Puma", industry: "Apparel", bonus: 9.0, fee: 1.30, perk: "Lightweight: -2kg Chassis Weight." },
-  { id: "sp_k_4", slot: "Kit", name: "Under Armour", industry: "Fitness", bonus: 8.0, fee: 1.20, perk: "Stamina: -10% Driver Fatigue." },
-  { id: "sp_k_5", slot: "Kit", name: "Castore", industry: "Apparel", bonus: 6.5, fee: 1.00, perk: "Agile: Faster Contract Signings." },
-
-  // SIDEPOD SPONSORS
-  { id: "sp_s_1", slot: "Sidepod", name: "Meta AI", industry: "Technology", bonus: 12.0, fee: 2.00, perk: "Simulated: +5% Wind Tunnel hours." },
-  { id: "sp_s_2", slot: "Sidepod", name: "Snapdragon", industry: "Hardware", bonus: 10.0, fee: 1.85, perk: "Processing: +3% ERS Efficiency." },
-  { id: "sp_s_3", slot: "Sidepod", name: "AWS", industry: "Cloud", bonus: 9.5, fee: 1.75, perk: "Predictive: +2% Strategy Gain." },
-  { id: "sp_s_4", slot: "Sidepod", name: "Google Chrome", industry: "Browser", bonus: 9.0, fee: 1.70, perk: "Speed: +1% Top Speed." },
-  { id: "sp_s_5", slot: "Sidepod", name: "Bybit", industry: "Crypto", bonus: 11.0, fee: 1.90, perk: "Volatility: Random Bonus $$$ on Wins." },
-
-  // REAR WING SPONSORS
-  { id: "sp_rw_1", slot: "Rear Wing", name: "Monster Energy", industry: "Beverage", bonus: 6.0, fee: 1.10, perk: "Punchy: +2% Overtake Success." },
-  { id: "sp_rw_2", slot: "Rear Wing", name: "Pirelli", industry: "Tires", bonus: 5.5, fee: 1.00, perk: "Traction: +2% Tire Life." },
-  { id: "sp_rw_3", slot: "Rear Wing", name: "Mobil 1", industry: "Lubricants", bonus: 5.0, fee: 0.95, perk: "Flow: -3% Friction Wear." },
-  { id: "sp_rw_4", slot: "Rear Wing", name: "Shell", industry: "Fuel", bonus: 5.2, fee: 0.90, perk: "Ignition: +1% Acceleration." },
-
-  // HALO SPONSORS
-  { id: "sp_h_1", slot: "Halo", name: "Delta Air Lines", industry: "Travel", bonus: 3.5, fee: 0.70, perk: "Fast Track: Lower Travel Costs." },
-  { id: "sp_h_2", slot: "Halo", name: "Perplexity", industry: "AI Search", bonus: 3.2, fee: 0.65, perk: "Answer: Faster Part Discovery." },
-  { id: "sp_h_3", slot: "Halo", name: "Ray-Ban", industry: "Eyewear", bonus: 3.0, fee: 0.75, perk: "Vision: +3% Reaction Time." },
-  { id: "sp_h_4", slot: "Halo", name: "Claude (AI)", industry: "AI", bonus: 3.4, fee: 0.80, perk: "Logic: -5% Strategy Errors." }
+// ─── Tiers ──────────────────────────────────────────────────────────────────
+// base: annual value in $M before sponsor, team and length factors.
+// zones: where the tier's branding may run. maxZones: how many at once.
+export const TIERS = [
+  {
+    id: "title", label: "Title Sponsor", short: "Title", rank: 0, base: 64, slots: 1, maxZones: 7,
+    visibility: "Team name and the most prominent car, kit and garage placements",
+    zones: ["engineCover", "sidepods", "rearWing", "nose", "frontWing", "chest", "back", "garage", "hq", "transport"],
+    requirements: "Commercial standing 55+ for top global brands. Two to four seasons preferred.",
+    bonusKinds: ["constructors", "win", "podium", "driversTitle", "points"],
+  },
+  {
+    id: "principal", label: "Principal Sponsor", short: "Principal", rank: 1, base: 26, slots: 2, maxZones: 4,
+    visibility: "Large car and team branding",
+    zones: ["sidepods", "engineCover", "rearWing", "nose", "chest", "back", "garage", "hq", "transport"],
+    requirements: "Commercial standing 40+ for top global brands.",
+    bonusKinds: ["constructors", "win", "podium", "points"],
+  },
+  {
+    id: "official", label: "Official Partner", short: "Official", rank: 2, base: 10.5, slots: 3, maxZones: 3,
+    visibility: "Medium-sized branding",
+    zones: ["nose", "frontWing", "halo", "rearWing", "sleeves", "back", "garage", "transport"],
+    requirements: "Most brands will talk to any team.",
+    bonusKinds: ["constructors", "podium", "points"],
+  },
+  {
+    id: "technical", label: "Technical Partner", short: "Technical", rank: 3, base: 5.6, slots: 2, maxZones: 2,
+    visibility: "Equipment and technical branding",
+    zones: ["frontWing", "halo", "sleeves", "trousers", "garage"],
+    requirements: "Engineering, energy, components and technology brands only.",
+    bonusKinds: ["constructors", "points"],
+    industries: ["Energy", "Lubricants", "Automotive Components", "Technology", "Software", "Hardware", "Telecommunications", "Professional Services", "Consumer Electronics", "Industrial"],
+  },
+  {
+    id: "associate", label: "Associate Sponsor", short: "Associate", rank: 4, base: 2.4, slots: 3, maxZones: 1,
+    visibility: "Smaller branding placements",
+    zones: ["halo", "frontWing", "sleeves", "trousers", "transport"],
+    requirements: "Open to every team.",
+    bonusKinds: ["points"],
+  },
 ];
+export const TIER_BY_ID = Object.fromEntries(TIERS.map((t) => [t.id, t]));
 
-export const SPONSOR_SLOTS = [
-  { key: "title", label: "Title Sponsor", placement: "Title" },
-  { key: "kit", label: "Kit Sponsor", placement: "Kit" },
-  { key: "sidepod", label: "Sidepod Sponsor", placement: "Sidepod" },
-  { key: "rearWing", label: "Rear Wing Sponsor", placement: "Rear Wing" },
-  { key: "halo", label: "Halo Sponsor", placement: "Halo" }
+/** Contract slots on every team (player and AI). Keys are what team.sponsorSlots uses. */
+export const SPONSOR_SLOTS = TIERS.flatMap((t) =>
+  Array.from({ length: t.slots }, (_, i) => {
+    const key = t.slots === 1 ? t.id : `${t.id}${i + 1}`;
+    return { key, tier: t.id, label: t.slots === 1 ? t.label : `${t.label} ${i + 1}`, placement: t.short };
+  }),
+);
+export const SLOT_BY_KEY = Object.fromEntries(SPONSOR_SLOTS.map((s) => [s.key, s]));
+
+/** Older saves used five fixed placements. They become tier slots on load. */
+export const LEGACY_SLOT_MAP = { title: "title", sidepod: "principal1", rearWing: "principal2", kit: "official1", halo: "associate1" };
+
+// ─── Branding zones ─────────────────────────────────────────────────────────
+export const PLACEMENT_ZONES = [
+  { id: "engineCover", label: "Engine cover", group: "car" },
+  { id: "sidepods", label: "Sidepods", group: "car" },
+  { id: "rearWing", label: "Rear wing", group: "car" },
+  { id: "nose", label: "Nose", group: "car" },
+  { id: "frontWing", label: "Front wing", group: "car" },
+  { id: "halo", label: "Halo", group: "car" },
+  { id: "chest", label: "Chest", group: "kit" },
+  { id: "sleeves", label: "Sleeves", group: "kit" },
+  { id: "back", label: "Back", group: "kit" },
+  { id: "trousers", label: "Trouser leg", group: "kit" },
+  { id: "garage", label: "Garage panels", group: "environment" },
+  { id: "hq", label: "Headquarters", group: "environment" },
+  { id: "transport", label: "Transporters", group: "environment" },
 ];
+export const ZONE_BY_ID = Object.fromEntries(PLACEMENT_ZONES.map((z) => [z.id, z]));
 
-const PARTNER_PROFILES = {
-  "Tech/Cloud": { partnerType: "Technology Partner", contractLength: 14, performanceBonus: 2.4, strategicBenefit: "Improves R&D efficiency" },
-  "Technology": { partnerType: "Technology Partner", contractLength: 12, performanceBonus: 2.1, strategicBenefit: "Improves R&D efficiency" },
-  "Cloud": { partnerType: "Technology Partner", contractLength: 12, performanceBonus: 2.0, strategicBenefit: "Improves R&D efficiency" },
-  "Hardware": { partnerType: "Engineering Supplier", contractLength: 11, performanceBonus: 1.8, strategicBenefit: "Improves upgrade development" },
-  "Energy": { partnerType: "Fuel Partner", contractLength: 16, performanceBonus: 1.9, strategicBenefit: "Improves reliability" },
-  "Fuel": { partnerType: "Fuel Partner", contractLength: 13, performanceBonus: 1.5, strategicBenefit: "Improves reliability" },
-  "Lubricants": { partnerType: "Fuel Partner", contractLength: 12, performanceBonus: 1.4, strategicBenefit: "Improves reliability" },
-  "FinTech": { partnerType: "Financial Partner", contractLength: 10, performanceBonus: 2.2, strategicBenefit: "Highest monthly income" },
-  "Banking": { partnerType: "Financial Partner", contractLength: 10, performanceBonus: 1.8, strategicBenefit: "Highest monthly income" },
-  "Eyewear": { partnerType: "Luxury Brand", contractLength: 9, performanceBonus: 1.2, strategicBenefit: "Improves reputation" },
-  "Aviation": { partnerType: "Luxury Brand", contractLength: 15, performanceBonus: 2.5, strategicBenefit: "Improves reputation" },
+// ─── Industries ─────────────────────────────────────────────────────────────
+// value: how much the industry pays relative to the tier base.
+export const INDUSTRIES = {
+  "Aviation": { value: 1.1 }, "Banking": { value: 1.08 }, "Payments": { value: 1.05 }, "Fintech": { value: 1.0 },
+  "Technology": { value: 1.06 }, "Software": { value: 1.04 }, "Hardware": { value: 0.98 }, "Energy": { value: 1.12 },
+  "Lubricants": { value: 0.95 }, "Automotive Components": { value: 0.92 }, "Luxury": { value: 1.02 }, "Fashion": { value: 0.9 },
+  "Telecommunications": { value: 0.98 }, "Beverages": { value: 0.96 }, "Food": { value: 0.9 }, "Logistics": { value: 0.95 },
+  "Travel": { value: 0.94 }, "Insurance": { value: 0.93 }, "Professional Services": { value: 0.9 }, "Crypto": { value: 1.14 },
+  "Gaming": { value: 0.88 }, "Health": { value: 0.86 },
+  "Media": { value: 0.92 }, "Consumer Electronics": { value: 0.97 }, "Retail": { value: 0.9 }, "Industrial": { value: 0.94 },
 };
 
-sponsors.forEach((sponsor) => {
-  const profile = PARTNER_PROFILES[sponsor.industry] || { partnerType: "Commercial Partner", contractLength: 8, performanceBonus: sponsor.fee * 0.7, strategicBenefit: sponsor.perk };
-  sponsor.signingBonus = sponsor.signingBonus ?? sponsor.bonus;
-  sponsor.monthlyIncome = sponsor.monthlyIncome ?? sponsor.fee;
-  sponsor.performanceBonus = sponsor.performanceBonus ?? Number(profile.performanceBonus.toFixed(1));
-  sponsor.contractLength = sponsor.contractLength ?? profile.contractLength;
-  sponsor.partnerType = sponsor.partnerType ?? profile.partnerType;
-  sponsor.strategicBenefit = sponsor.strategicBenefit ?? profile.strategicBenefit;
-  sponsor.brandPrestige = sponsor.brandPrestige ?? Math.min(99, Math.round(48 + sponsor.bonus * 1.35 + sponsor.fee * 5));
-  sponsor.relationshipLevel = sponsor.relationshipLevel ?? 65;
-});
+// ─── Catalogue ──────────────────────────────────────────────────────────────
+// [id, name, industry, exclusivity group, region, prestige, highest tier, scale]
+// A team may hold only one sponsor per exclusivity group.
+const REAL = [
+  // Airlines and aviation
+  ["emirates", "Emirates", "Aviation", "airline", "Middle East", 94, "title", "global"],
+  ["qatar-airways", "Qatar Airways", "Aviation", "airline", "Middle East", 92, "title", "global"],
+  ["etihad", "Etihad Airways", "Aviation", "airline", "Middle East", 88, "title", "global"],
+  ["singapore-airlines", "Singapore Airlines", "Aviation", "airline", "Asia", 90, "principal", "global"],
+  ["turkish-airlines", "Turkish Airlines", "Aviation", "airline", "Europe", 84, "principal", "global"],
+  ["lufthansa", "Lufthansa", "Aviation", "airline", "Europe", 85, "principal", "global"],
+  ["british-airways", "British Airways", "Aviation", "airline", "Europe", 86, "principal", "global"],
+  ["air-india", "Air India", "Aviation", "airline", "Asia", 74, "principal", "global"],
+  ["ana", "ANA", "Aviation", "airline", "Asia", 80, "official", "global"],
+  ["cathay-pacific", "Cathay Pacific", "Aviation", "airline", "Asia", 82, "official", "global"],
+  ["delta", "Delta Air Lines", "Aviation", "airline", "North America", 84, "principal", "global"],
+  // Banking and financial services
+  ["hsbc", "HSBC", "Banking", "bank", "Europe", 88, "title", "global"],
+  ["standard-chartered", "Standard Chartered", "Banking", "bank", "Asia", 84, "principal", "global"],
+  ["barclays", "Barclays", "Banking", "bank", "Europe", 84, "principal", "global"],
+  ["santander", "Santander", "Banking", "bank", "Europe", 85, "title", "global"],
+  ["american-express", "American Express", "Payments", "payments", "North America", 90, "title", "global"],
+  ["visa", "Visa", "Payments", "payments", "North America", 93, "title", "global"],
+  ["mastercard", "Mastercard", "Payments", "payments", "North America", 92, "title", "global"],
+  ["revolut", "Revolut", "Fintech", "fintech", "Europe", 76, "principal", "emerging"],
+  ["wise", "Wise", "Fintech", "fintech", "Europe", 70, "official", "emerging"],
+  ["klarna", "Klarna", "Fintech", "fintech", "Europe", 72, "official", "emerging"],
+  ["nubank", "Nubank", "Fintech", "fintech", "South America", 70, "official", "regional"],
+  // Technology and software
+  ["microsoft", "Microsoft", "Software", "cloud", "North America", 97, "title", "global"],
+  ["google", "Google", "Technology", "search", "North America", 97, "title", "global"],
+  ["ibm", "IBM", "Technology", "consulting-tech", "North America", 86, "principal", "global"],
+  ["oracle", "Oracle", "Software", "database", "North America", 90, "title", "global"],
+  ["sap", "SAP", "Software", "enterprise", "Europe", 87, "title", "global"],
+  ["adobe", "Adobe", "Software", "creative", "North America", 85, "principal", "global"],
+  ["lenovo", "Lenovo", "Hardware", "pc", "Asia", 82, "principal", "global"],
+  ["asus", "Asus", "Hardware", "pc", "Asia", 76, "official", "global"],
+  ["dell", "Dell", "Hardware", "pc", "North America", 84, "principal", "global"],
+  ["hp", "HP", "Hardware", "pc", "North America", 84, "title", "global"],
+  ["cisco", "Cisco", "Technology", "networking", "North America", 85, "principal", "global"],
+  ["salesforce", "Salesforce", "Software", "crm", "North America", 86, "principal", "global"],
+  ["aws", "AWS", "Software", "cloud", "North America", 93, "title", "global"],
+  ["atlassian", "Atlassian", "Software", "collab", "Asia-Pacific", 74, "principal", "global"],
+  ["meta", "Meta", "Technology", "social", "North America", 88, "principal", "global"],
+  ["snapdragon", "Snapdragon", "Hardware", "chips", "North America", 80, "principal", "global"],
+  ["perplexity", "Perplexity", "Technology", "ai", "North America", 66, "official", "emerging"],
+  ["infosys", "Infosys", "Professional Services", "it-services", "Asia", 74, "official", "global"],
+  ["tcs", "Tata Consultancy Services", "Professional Services", "it-services", "Asia", 78, "principal", "global"],
+  ["rakuten", "Rakuten", "Technology", "ecommerce", "Asia", 72, "official", "regional"],
+  // Energy and automotive
+  ["shell", "Shell", "Energy", "fuel", "Europe", 92, "title", "global"],
+  ["castrol", "Castrol", "Lubricants", "lubricant", "Europe", 84, "principal", "global"],
+  ["mobil-1", "Mobil 1", "Lubricants", "lubricant", "North America", 85, "principal", "global"],
+  ["petronas", "Petronas", "Energy", "fuel", "Asia", 90, "title", "global"],
+  ["aramco", "Aramco", "Energy", "fuel", "Middle East", 94, "title", "global"],
+  ["totalenergies", "TotalEnergies", "Energy", "fuel", "Europe", 86, "title", "global"],
+  ["bp", "BP", "Energy", "fuel", "Europe", 86, "title", "global"],
+  ["bosch", "Bosch", "Automotive Components", "components", "Europe", 82, "official", "global"],
+  ["brembo", "Brembo", "Automotive Components", "brakes", "Europe", 78, "technical", "global"],
+  ["pirelli", "Pirelli", "Automotive Components", "tyres", "Europe", 82, "official", "global"],
+  // Luxury and fashion
+  ["rolex", "Rolex", "Luxury", "watch", "Europe", 98, "principal", "global"],
+  ["tag-heuer", "TAG Heuer", "Luxury", "watch", "Europe", 88, "principal", "global"],
+  ["hugo-boss", "Hugo Boss", "Fashion", "apparel-premium", "Europe", 84, "official", "global"],
+  ["tommy-hilfiger", "Tommy Hilfiger", "Fashion", "apparel-premium", "North America", 82, "principal", "global"],
+  ["puma", "Puma", "Fashion", "sportswear", "Europe", 84, "official", "global"],
+  ["adidas", "Adidas", "Fashion", "sportswear", "Europe", 90, "principal", "global"],
+  ["nike", "Nike", "Fashion", "sportswear", "North America", 93, "principal", "global"],
+  ["under-armour", "Under Armour", "Fashion", "sportswear", "North America", 74, "official", "global"],
+  ["castore", "Castore", "Fashion", "sportswear", "Europe", 64, "official", "emerging"],
+  ["ray-ban", "Ray-Ban", "Luxury", "eyewear", "Europe", 82, "official", "global"],
+  ["montblanc", "Montblanc", "Luxury", "writing", "Europe", 86, "official", "global"],
+  // Telecommunications
+  ["vodafone", "Vodafone", "Telecommunications", "telecom", "Europe", 84, "title", "global"],
+  ["deutsche-telekom", "Deutsche Telekom", "Telecommunications", "telecom", "Europe", 84, "principal", "global"],
+  ["airtel", "Airtel", "Telecommunications", "telecom", "Asia", 74, "principal", "regional"],
+  ["jio", "Jio", "Telecommunications", "telecom", "Asia", 76, "principal", "regional"],
+  ["verizon", "Verizon", "Telecommunications", "telecom", "North America", 86, "title", "global"],
+  ["att", "AT&T", "Telecommunications", "telecom", "North America", 86, "title", "global"],
+  ["orange", "Orange", "Telecommunications", "telecom", "Europe", 78, "principal", "global"],
+  ["zain", "Zain", "Telecommunications", "telecom", "Middle East", 66, "official", "regional"],
+  // Food and beverage
+  ["coca-cola", "Coca-Cola", "Beverages", "soft-drink", "North America", 95, "principal", "global"],
+  ["pepsi", "Pepsi", "Beverages", "soft-drink", "North America", 90, "principal", "global"],
+  ["red-bull", "Red Bull", "Beverages", "energy-drink", "Europe", 92, "title", "global"],
+  ["monster-energy", "Monster Energy", "Beverages", "energy-drink", "North America", 84, "principal", "global"],
+  ["heineken", "Heineken", "Beverages", "beer", "Europe", 88, "principal", "global"],
+  ["nescafe", "Nescafé", "Beverages", "coffee", "Europe", 82, "official", "global"],
+  ["mcdonalds", "McDonald's", "Food", "fast-food", "North America", 88, "official", "global"],
+  // Logistics and travel
+  ["dhl", "DHL", "Logistics", "logistics", "Europe", 88, "principal", "global"],
+  ["fedex", "FedEx", "Logistics", "logistics", "North America", 86, "principal", "global"],
+  ["ups", "UPS", "Logistics", "logistics", "North America", 84, "principal", "global"],
+  ["maersk", "Maersk", "Logistics", "shipping", "Europe", 80, "official", "global"],
+  ["booking", "Booking.com", "Travel", "travel-booking", "Europe", 82, "principal", "global"],
+  ["uber", "Uber", "Travel", "mobility", "North America", 84, "principal", "global"],
+  ["grab", "Grab", "Travel", "mobility", "Asia", 68, "official", "regional"],
+  // Insurance and professional services
+  ["allianz", "Allianz", "Insurance", "insurance", "Europe", 86, "principal", "global"],
+  ["axa", "AXA", "Insurance", "insurance", "Europe", 84, "principal", "global"],
+  ["deloitte", "Deloitte", "Professional Services", "advisory", "Global", 84, "official", "global"],
+  ["pwc", "PwC", "Professional Services", "advisory", "Global", 84, "official", "global"],
+  ["accenture", "Accenture", "Professional Services", "advisory", "Global", 86, "principal", "global"],
+  ["ey", "EY", "Professional Services", "advisory", "Global", 82, "official", "global"],
+  // Crypto
+  ["bybit", "Bybit", "Crypto", "crypto-exchange", "Asia", 66, "principal", "emerging"],
+];
+
+// Fictional brands: [id, name, industry, group, region, prestige, highest tier, scale, mark, bg, fg]
+const FICTIONAL = [
+  ["northwind-freight", "Northwind Freight", "Logistics", "logistics", "Europe", 62, "official", "regional", "chevron", "#0E2A47", "#F4C430"],
+  ["halcyon-cloud", "Halcyon Cloud", "Software", "cloud", "North America", 70, "principal", "emerging", "arc", "#101B3D", "#7FD8FF"],
+  ["vantor-energy", "Vantor Energy", "Energy", "fuel", "South America", 68, "principal", "regional", "bolt", "#0B3B2E", "#9BE15D"],
+  ["corsa-timepieces", "Corsa Timepieces", "Luxury", "watch", "Europe", 72, "official", "regional", "ring", "#1A1612", "#D8B76A"],
+  ["meridian-bank", "Meridian Bank", "Banking", "bank", "Europe", 66, "principal", "regional", "delta", "#13284B", "#E8EEF6"],
+  ["polar-logic", "Polar Logic AI", "Technology", "ai", "Europe", 60, "official", "emerging", "grid", "#0D0F14", "#6CF0D2"],
+  ["kestrel-aero", "Kestrel Aerospace", "Aviation", "aerospace", "Europe", 70, "official", "regional", "chevron", "#22272F", "#FF7A45"],
+  ["solace-insurance", "Solace Insurance", "Insurance", "insurance", "North America", 58, "official", "regional", "wave", "#2A1B4A", "#C9B8FF"],
+  ["lumen-grid", "Lumen Grid", "Energy", "power-grid", "Asia", 63, "official", "emerging", "bolt", "#1E1E1E", "#FFD23F"],
+  ["aurelia-coffee", "Aurelia Coffee", "Beverages", "coffee", "South America", 55, "associate", "regional", "ring", "#3B2416", "#F1D9B5"],
+  ["ferro-composites", "Ferro Composites", "Automotive Components", "composites", "Europe", 64, "technical", "regional", "grid", "#2B2D31", "#E4E6EA"],
+  ["quanta-labs", "Quanta Labs", "Technology", "quantum", "North America", 67, "official", "emerging", "diamond", "#0B1026", "#A98BFF"],
+  ["bluepeak-water", "Bluepeak Water", "Beverages", "water", "Europe", 54, "associate", "regional", "wave", "#0A3D62", "#BDE6FF"],
+  ["oryx-telecom", "Oryx Telecom", "Telecommunications", "telecom", "Africa", 60, "official", "regional", "arc", "#3A0F14", "#FFB4A2"],
+  ["sable-mobility", "Sable Mobility", "Travel", "mobility", "Europe", 57, "official", "emerging", "chevron", "#151515", "#F2F2F2"],
+  ["arcwell-robotics", "Arcwell Robotics", "Hardware", "robotics", "Asia", 69, "technical", "emerging", "grid", "#14213D", "#FCA311"],
+  ["voltaic-cells", "Voltaic Cells", "Automotive Components", "batteries", "Asia", 66, "technical", "emerging", "bolt", "#0F2E1D", "#5CF29A"],
+  ["nimbus-fibre", "Nimbus Fibre", "Telecommunications", "broadband", "Europe", 56, "associate", "regional", "wave", "#1B2A41", "#9AD1D4"],
+  ["tessera-security", "Tessera Security", "Software", "cyber", "Europe", 65, "official", "emerging", "diamond", "#0E0E10", "#FF4F79"],
+  ["ridgeline-apparel", "Ridgeline Apparel", "Fashion", "outdoor", "North America", 58, "official", "regional", "delta", "#203A2A", "#E9E4D4"],
+  ["calder-optics", "Calder Optics", "Luxury", "eyewear", "Europe", 61, "associate", "regional", "ring", "#2B2B2B", "#78C0E0"],
+  ["ember-energy", "Ember Energy Drink", "Beverages", "energy-drink", "Australia", 59, "official", "emerging", "bolt", "#2A0A0A", "#FF6B35"],
+  ["cobalt-pay", "Cobalt Pay", "Payments", "payments", "Asia", 63, "official", "emerging", "diamond", "#0A2463", "#3E92CC"],
+  ["strata-data", "Strata Data", "Software", "analytics", "North America", 64, "official", "emerging", "grid", "#1D1A31", "#F39237"],
+  ["kairo-air", "Kairo Air", "Aviation", "airline", "Africa", 58, "official", "regional", "chevron", "#0B4F6C", "#FBFBFF"],
+  ["atlas-rail", "Atlas Rail", "Travel", "rail", "Europe", 55, "associate", "regional", "arc", "#3C1518", "#F2F3AE"],
+  ["juniper-health", "Juniper Health", "Health", "health", "North America", 57, "official", "regional", "wave", "#0B3C49", "#A7E8BD"],
+  ["pioneer-tools", "Pioneer Tools", "Automotive Components", "tools", "North America", 60, "technical", "regional", "chevron", "#191919", "#FFC800"],
+  ["halden-ales", "Halden Ales", "Beverages", "beer", "Europe", 53, "associate", "regional", "ring", "#2F2A1F", "#E3B23C"],
+  ["orbit-games", "Orbit Games", "Gaming", "gaming", "Asia", 62, "official", "emerging", "arc", "#120E2A", "#FF5DA2"],
+  ["silverline-capital", "Silverline Capital", "Banking", "asset-mgmt", "Asia", 67, "official", "regional", "delta", "#1C1C24", "#C0C7D1"],
+  ["tidewater-shipping", "Tidewater Shipping", "Logistics", "shipping", "Asia", 59, "associate", "regional", "wave", "#05386B", "#5CDB95"],
+  ["helix-pharma", "Helix Pharma", "Health", "pharma", "Europe", 63, "official", "regional", "diamond", "#14342B", "#F5F5F5"],
+  ["granite-insure", "Granite Mutual", "Insurance", "insurance-mutual", "Europe", 55, "associate", "regional", "grid", "#2E2E2E", "#D1D1D1"],
+  ["nova-semis", "Nova Semiconductors", "Hardware", "chips", "Asia", 71, "principal", "emerging", "diamond", "#0C1B33", "#7AE7C7"],
+  ["sunfield-solar", "Sunfield Solar", "Energy", "renewables", "Middle East", 64, "official", "emerging", "ring", "#2D1E2F", "#FFB627"],
+  ["velocity-vpn", "Velocity VPN", "Software", "privacy", "Europe", 52, "associate", "emerging", "chevron", "#101010", "#00E5FF"],
+  ["marlow-co", "Marlow & Co", "Fashion", "tailoring", "Europe", 60, "associate", "regional", "delta", "#1F2833", "#C5C6C7"],
+  ["paddock-pass", "Paddock Pass", "Travel", "hospitality", "Europe", 54, "associate", "emerging", "arc", "#2B1B17", "#F6C28B"],
+  ["keystone-lube", "Keystone Lubricants", "Lubricants", "lubricant", "North America", 58, "technical", "regional", "ring", "#1A1A2E", "#E94560"],
+  ["aurora-mobile", "Aurora Mobile", "Telecommunications", "handsets", "Asia", 65, "official", "emerging", "arc", "#0F0E17", "#FF8906"],
+  ["cinder-forge", "Cinder Forge", "Automotive Components", "metals", "Europe", 57, "technical", "regional", "grid", "#2D2D2A", "#E07A5F"],
+];
+
+// Brands added from the Simple Icons set (each has a logo in data/sponsorLogos.js).
+// Car makers are left out: they race as teams and engine suppliers.
+const REAL_SIMPLE_ICONS = [
+  // Aviation and aerospace
+  ["klm", "KLM", "Aviation", "airline", "Europe", 78, "official", "global"],
+  ["air-france", "Air France", "Aviation", "airline", "Europe", 82, "principal", "global"],
+  ["iberia", "Iberia", "Aviation", "airline", "Europe", 72, "official", "global"],
+  ["ryanair", "Ryanair", "Aviation", "airline", "Europe", 66, "official", "regional"],
+  ["easyjet", "easyJet", "Aviation", "airline", "Europe", 64, "official", "regional"],
+  ["wizz-air", "Wizz Air", "Aviation", "airline", "Europe", 58, "associate", "regional"],
+  ["virgin-atlantic", "Virgin Atlantic", "Aviation", "airline", "Europe", 76, "official", "global"],
+  ["air-canada", "Air Canada", "Aviation", "airline", "North America", 74, "official", "global"],
+  ["united-airlines", "United Airlines", "Aviation", "airline", "North America", 80, "principal", "global"],
+  ["american-airlines", "American Airlines", "Aviation", "airline", "North America", 80, "principal", "global"],
+  ["southwest-airlines", "Southwest Airlines", "Aviation", "airline", "North America", 68, "official", "regional"],
+  ["jetblue", "JetBlue", "Aviation", "airline", "North America", 64, "associate", "regional"],
+  ["qantas", "Qantas", "Aviation", "airline", "Australia", 80, "principal", "global"],
+  ["china-southern", "China Southern Airlines", "Aviation", "airline", "Asia", 70, "official", "global"],
+  ["airasia", "AirAsia", "Aviation", "airline", "Asia", 66, "official", "regional"],
+  ["indigo", "IndiGo", "Aviation", "airline", "Asia", 66, "official", "regional"],
+  ["avianca", "Avianca", "Aviation", "airline", "South America", 62, "associate", "regional"],
+  ["saudia", "Saudia", "Aviation", "airline", "Middle East", 74, "principal", "global"],
+  ["airbus", "Airbus", "Aviation", "aerospace", "Europe", 88, "principal", "global"],
+  ["boeing", "Boeing", "Aviation", "aerospace", "North America", 84, "principal", "global"],
+  // Banking, payments and fintech
+  ["chase", "Chase", "Banking", "bank", "North America", 86, "title", "global"],
+  ["wells-fargo", "Wells Fargo", "Banking", "bank", "North America", 78, "principal", "global"],
+  ["bank-of-america", "Bank of America", "Banking", "bank", "North America", 86, "title", "global"],
+  ["goldman-sachs", "Goldman Sachs", "Banking", "asset-mgmt", "North America", 88, "principal", "global"],
+  ["deutsche-bank", "Deutsche Bank", "Banking", "bank", "Europe", 80, "principal", "global"],
+  ["commerzbank", "Commerzbank", "Banking", "bank", "Europe", 70, "official", "regional"],
+  ["paypal", "PayPal", "Payments", "payments", "North America", 84, "principal", "global"],
+  ["stripe", "Stripe", "Payments", "payments", "North America", 80, "principal", "global"],
+  ["square", "Square", "Payments", "payments", "North America", 70, "official", "global"],
+  ["discover", "Discover", "Payments", "payments", "North America", 70, "official", "regional"],
+  ["jcb", "JCB", "Payments", "payments", "Asia", 70, "official", "global"],
+  ["diners-club", "Diners Club", "Payments", "payments", "Global", 64, "associate", "global"],
+  ["alipay", "Alipay", "Payments", "payments", "Asia", 80, "principal", "global"],
+  ["paytm", "Paytm", "Payments", "payments", "Asia", 64, "official", "regional"],
+  ["phonepe", "PhonePe", "Payments", "payments", "Asia", 62, "official", "regional"],
+  ["monzo", "Monzo", "Fintech", "fintech", "Europe", 66, "official", "regional"],
+  ["n26", "N26", "Fintech", "fintech", "Europe", 62, "associate", "regional"],
+  ["starling-bank", "Starling Bank", "Fintech", "fintech", "Europe", 60, "associate", "regional"],
+  ["robinhood", "Robinhood", "Fintech", "fintech", "North America", 68, "official", "regional"],
+  ["coinbase", "Coinbase", "Crypto", "crypto-exchange", "North America", 78, "principal", "global"],
+  ["binance", "Binance", "Crypto", "crypto-exchange", "Global", 76, "principal", "global"],
+  ["okx", "OKX", "Crypto", "crypto-exchange", "Asia", 72, "principal", "global"],
+  // Technology, AI and software
+  ["apple", "Apple", "Technology", "handsets-tech", "North America", 99, "title", "global"],
+  ["samsung", "Samsung", "Consumer Electronics", "electronics", "Asia", 94, "title", "global"],
+  ["sony", "Sony", "Consumer Electronics", "electronics", "Asia", 90, "title", "global"],
+  ["lg", "LG", "Consumer Electronics", "electronics", "Asia", 84, "principal", "global"],
+  ["panasonic", "Panasonic", "Consumer Electronics", "electronics", "Asia", 80, "principal", "global"],
+  ["intel", "Intel", "Hardware", "chips", "North America", 88, "principal", "global"],
+  ["amd", "AMD", "Hardware", "chips", "North America", 88, "principal", "global"],
+  ["nvidia", "NVIDIA", "Hardware", "chips", "North America", 95, "title", "global"],
+  ["qualcomm", "Qualcomm", "Hardware", "chips", "North America", 86, "principal", "global"],
+  ["huawei", "Huawei", "Telecommunications", "handsets", "Asia", 82, "principal", "global"],
+  ["xiaomi", "Xiaomi", "Telecommunications", "handsets", "Asia", 82, "principal", "global"],
+  ["oneplus", "OnePlus", "Telecommunications", "handsets", "Asia", 70, "official", "global"],
+  ["oppo", "Oppo", "Telecommunications", "handsets", "Asia", 72, "official", "global"],
+  ["vivo", "vivo", "Telecommunications", "handsets", "Asia", 70, "official", "global"],
+  ["motorola", "Motorola", "Telecommunications", "handsets", "North America", 72, "official", "global"],
+  ["nokia", "Nokia", "Telecommunications", "networks", "Europe", 76, "official", "global"],
+  ["ericsson", "Ericsson", "Telecommunications", "networks", "Europe", 78, "technical", "global"],
+  ["movistar", "Movistar", "Telecommunications", "telecom", "Europe", 72, "official", "regional"],
+  ["anthropic", "Anthropic", "Technology", "ai", "North America", 86, "principal", "global"],
+  ["mistral-ai", "Mistral AI", "Technology", "ai", "Europe", 74, "official", "global"],
+  ["hugging-face", "Hugging Face", "Technology", "ai", "North America", 66, "associate", "global"],
+  ["deepseek", "DeepSeek", "Technology", "ai", "Asia", 70, "official", "global"],
+  ["palantir", "Palantir", "Software", "analytics", "North America", 80, "principal", "global"],
+  ["databricks", "Databricks", "Software", "analytics", "North America", 76, "official", "global"],
+  ["snowflake", "Snowflake", "Software", "database", "North America", 76, "official", "global"],
+  ["mongodb", "MongoDB", "Software", "database", "North America", 70, "technical", "global"],
+  ["datadog", "Datadog", "Software", "observability", "North America", 70, "technical", "global"],
+  ["splunk", "Splunk", "Software", "observability", "North America", 68, "technical", "global"],
+  ["elastic", "Elastic", "Software", "observability", "Europe", 64, "technical", "global"],
+  ["cloudflare", "Cloudflare", "Software", "cloud", "North America", 78, "official", "global"],
+  ["digitalocean", "DigitalOcean", "Software", "cloud", "North America", 62, "technical", "global"],
+  ["vercel", "Vercel", "Software", "devtools", "North America", 62, "associate", "global"],
+  ["github", "GitHub", "Software", "devtools", "North America", 80, "official", "global"],
+  ["gitlab", "GitLab", "Software", "devtools", "North America", 66, "technical", "global"],
+  ["red-hat", "Red Hat", "Software", "enterprise", "North America", 74, "technical", "global"],
+  ["vmware", "VMware", "Software", "enterprise", "North America", 72, "technical", "global"],
+  ["nutanix", "Nutanix", "Software", "enterprise", "North America", 64, "technical", "global"],
+  ["zoom", "Zoom", "Software", "collab", "North America", 74, "official", "global"],
+  ["notion", "Notion", "Software", "collab", "North America", 66, "associate", "global"],
+  ["figma", "Figma", "Software", "creative", "North America", 70, "official", "global"],
+  ["dropbox", "Dropbox", "Software", "storage", "North America", 68, "official", "global"],
+  ["box", "Box", "Software", "storage", "North America", 62, "associate", "global"],
+  ["hubspot", "HubSpot", "Software", "crm", "North America", 68, "official", "global"],
+  ["zendesk", "Zendesk", "Software", "crm", "North America", 64, "associate", "global"],
+  ["okta", "Okta", "Software", "cyber", "North America", 68, "technical", "global"],
+  ["palo-alto-networks", "Palo Alto Networks", "Software", "cyber", "North America", 76, "official", "global"],
+  ["fortinet", "Fortinet", "Software", "cyber", "North America", 72, "technical", "global"],
+  ["kaspersky", "Kaspersky", "Software", "antivirus", "Europe", 66, "official", "global"],
+  ["bitdefender", "Bitdefender", "Software", "antivirus", "Europe", 62, "official", "global"],
+  ["norton", "Norton", "Software", "antivirus", "North America", 64, "official", "global"],
+  ["mcafee", "McAfee", "Software", "antivirus", "North America", 62, "associate", "global"],
+  ["nordvpn", "NordVPN", "Software", "privacy", "Europe", 62, "official", "global"],
+  ["expressvpn", "ExpressVPN", "Software", "privacy", "Europe", 58, "associate", "global"],
+  ["1password", "1Password", "Software", "passwords", "North America", 62, "associate", "global"],
+  ["bitwarden", "Bitwarden", "Software", "passwords", "North America", 54, "associate", "global"],
+  ["kingston", "Kingston Technology", "Hardware", "memory", "North America", 66, "technical", "global"],
+  ["seagate", "Seagate", "Hardware", "memory", "North America", 66, "technical", "global"],
+  ["razer", "Razer", "Hardware", "peripherals", "Asia", 70, "official", "global"],
+  ["corsair", "Corsair", "Hardware", "peripherals", "North America", 64, "official", "global"],
+  ["steelseries", "SteelSeries", "Hardware", "peripherals", "Europe", 60, "associate", "global"],
+  ["hyperx", "HyperX", "Hardware", "peripherals", "North America", 60, "associate", "global"],
+  ["epson", "Epson", "Hardware", "imaging", "Asia", 70, "technical", "global"],
+  ["fujifilm", "Fujifilm", "Hardware", "imaging", "Asia", 70, "official", "global"],
+  ["nikon", "Nikon", "Hardware", "imaging", "Asia", 66, "associate", "global"],
+  ["dji", "DJI", "Hardware", "drones", "Asia", 72, "technical", "global"],
+  ["garmin", "Garmin", "Consumer Electronics", "wearables", "North America", 74, "official", "global"],
+  ["fitbit", "Fitbit", "Consumer Electronics", "wearables", "North America", 62, "associate", "global"],
+  ["jbl", "JBL", "Consumer Electronics", "audio", "North America", 70, "official", "global"],
+  ["bose", "Bose", "Consumer Electronics", "audio", "North America", 78, "official", "global"],
+  ["beats", "Beats", "Consumer Electronics", "audio", "North America", 72, "official", "global"],
+  ["sennheiser", "Sennheiser", "Consumer Electronics", "audio", "Europe", 70, "technical", "global"],
+  // Industrial and engineering
+  ["siemens", "Siemens", "Industrial", "industrial", "Europe", 86, "principal", "global"],
+  ["abb", "ABB", "Industrial", "industrial", "Europe", 80, "technical", "global"],
+  ["schneider-electric", "Schneider Electric", "Industrial", "industrial", "Europe", 78, "technical", "global"],
+  ["general-electric", "General Electric", "Industrial", "industrial", "North America", 80, "principal", "global"],
+  ["3m", "3M", "Industrial", "materials", "North America", 76, "technical", "global"],
+  ["caterpillar", "Caterpillar", "Industrial", "machinery", "North America", 76, "official", "global"],
+  ["hitachi", "Hitachi", "Industrial", "industrial-asia", "Asia", 78, "technical", "global"],
+  ["toshiba", "Toshiba", "Industrial", "industrial-asia", "Asia", 72, "technical", "global"],
+  ["fujitsu", "Fujitsu", "Professional Services", "it-services", "Asia", 72, "technical", "global"],
+  ["nec", "NEC", "Professional Services", "it-services", "Asia", 70, "technical", "global"],
+  ["wipro", "Wipro", "Professional Services", "it-services", "Asia", 70, "technical", "global"],
+  ["hcl", "HCL", "Professional Services", "it-services", "Asia", 68, "technical", "global"],
+  // Media, streaming and social
+  ["netflix", "Netflix", "Media", "streaming", "North America", 90, "title", "global"],
+  ["spotify", "Spotify", "Media", "music-streaming", "Europe", 86, "principal", "global"],
+  ["pandora", "Pandora", "Media", "music-streaming", "North America", 58, "associate", "regional"],
+  ["dazn", "DAZN", "Media", "sports-media", "Europe", 70, "official", "global"],
+  ["sky", "Sky", "Media", "sports-media", "Europe", 78, "principal", "regional"],
+  ["viaplay", "Viaplay", "Media", "sports-media", "Europe", 60, "associate", "regional"],
+  ["paramount-plus", "Paramount+", "Media", "streaming", "North America", 70, "official", "global"],
+  ["hbo", "HBO", "Media", "streaming", "North America", 78, "official", "global"],
+  ["apple-tv", "Apple TV", "Media", "streaming", "North America", 80, "principal", "global"],
+  ["crunchyroll", "Crunchyroll", "Media", "streaming", "Asia", 60, "associate", "global"],
+  ["youtube", "YouTube", "Technology", "video-platform", "North America", 90, "title", "global"],
+  ["twitch", "Twitch", "Technology", "video-platform", "North America", 72, "official", "global"],
+  ["kick", "Kick", "Technology", "video-platform", "Australia", 56, "official", "emerging"],
+  ["tiktok", "TikTok", "Technology", "social", "Asia", 86, "principal", "global"],
+  ["snapchat", "Snapchat", "Technology", "social-messaging", "North America", 74, "official", "global"],
+  ["pinterest", "Pinterest", "Technology", "social-messaging", "North America", 64, "associate", "global"],
+  ["reddit", "Reddit", "Technology", "social-messaging", "North America", 66, "associate", "global"],
+  ["discord", "Discord", "Technology", "messaging", "North America", 68, "official", "global"],
+  ["telegram", "Telegram", "Technology", "messaging", "Middle East", 66, "official", "global"],
+  ["whatsapp", "WhatsApp", "Technology", "messaging", "North America", 80, "principal", "global"],
+  ["wechat", "WeChat", "Technology", "messaging", "Asia", 80, "principal", "global"],
+  ["kakao", "Kakao", "Technology", "messaging", "Asia", 64, "associate", "regional"],
+  ["naver", "Naver", "Technology", "search", "Asia", 66, "official", "regional"],
+  ["baidu", "Baidu", "Technology", "search", "Asia", 74, "official", "regional"],
+  ["duolingo", "Duolingo", "Technology", "education", "North America", 66, "official", "global"],
+  ["coursera", "Coursera", "Technology", "education", "North America", 60, "associate", "global"],
+  ["udemy", "Udemy", "Technology", "education", "North America", 56, "associate", "global"],
+  ["indeed", "Indeed", "Professional Services", "recruitment", "North America", 66, "official", "global"],
+  ["glassdoor", "Glassdoor", "Professional Services", "recruitment", "North America", 56, "associate", "global"],
+  // Gaming
+  ["playstation", "PlayStation", "Gaming", "console", "Asia", 88, "principal", "global"],
+  ["ea", "EA", "Gaming", "gaming", "North America", 80, "principal", "global"],
+  ["ubisoft", "Ubisoft", "Gaming", "gaming-publisher", "Europe", 70, "official", "global"],
+  ["activision", "Activision", "Gaming", "gaming-publisher", "North America", 72, "official", "global"],
+  ["epic-games", "Epic Games", "Gaming", "gaming-publisher", "North America", 76, "official", "global"],
+  ["riot-games", "Riot Games", "Gaming", "gaming-publisher", "North America", 70, "official", "global"],
+  ["sega", "Sega", "Gaming", "gaming-publisher", "Asia", 66, "associate", "global"],
+  ["square-enix", "Square Enix", "Gaming", "gaming-publisher", "Asia", 64, "associate", "global"],
+  ["konami", "Konami", "Gaming", "gaming-publisher", "Asia", 60, "associate", "global"],
+  ["roblox", "Roblox", "Gaming", "gaming-platform", "North America", 72, "official", "global"],
+  ["steam", "Steam", "Gaming", "gaming-platform", "North America", 74, "official", "global"],
+  // Retail, e-commerce and fashion
+  ["shopify", "Shopify", "Retail", "ecommerce-platform", "North America", 74, "official", "global"],
+  ["ebay", "eBay", "Retail", "marketplace", "North America", 72, "official", "global"],
+  ["aliexpress", "AliExpress", "Retail", "marketplace", "Asia", 70, "official", "global"],
+  ["alibaba", "Alibaba.com", "Retail", "marketplace-b2b", "Asia", 82, "principal", "global"],
+  ["allegro", "Allegro", "Retail", "marketplace", "Europe", 60, "associate", "regional"],
+  ["zalando", "Zalando", "Retail", "fashion-retail", "Europe", 66, "official", "regional"],
+  ["uniqlo", "Uniqlo", "Fashion", "apparel-premium", "Asia", 76, "official", "global"],
+  ["zara", "Zara", "Fashion", "fast-fashion", "Europe", 78, "official", "global"],
+  ["hm", "H&M", "Fashion", "fast-fashion", "Europe", 72, "official", "global"],
+  ["new-balance", "New Balance", "Fashion", "sportswear", "North America", 74, "official", "global"],
+  ["reebok", "Reebok", "Fashion", "sportswear", "North America", 66, "official", "global"],
+  ["fila", "Fila", "Fashion", "sportswear", "Europe", 60, "associate", "global"],
+  ["the-north-face", "The North Face", "Fashion", "outdoor", "North America", 72, "official", "global"],
+  ["dior", "Dior", "Luxury", "fashion-house", "Europe", 92, "principal", "global"],
+  ["unilever", "Unilever", "Retail", "consumer-goods", "Europe", 82, "principal", "global"],
+  // Food and beverage
+  ["starbucks", "Starbucks", "Beverages", "coffee", "North America", 82, "principal", "global"],
+  ["kfc", "KFC", "Food", "fast-food", "North America", 72, "official", "global"],
+  ["burger-king", "Burger King", "Food", "fast-food", "North America", 70, "official", "global"],
+  ["jameson", "Jameson", "Beverages", "spirits", "Europe", 72, "official", "global"],
+  ["uber-eats", "Uber Eats", "Food", "food-delivery", "North America", 70, "official", "global"],
+  ["doordash", "DoorDash", "Food", "food-delivery", "North America", 70, "official", "regional"],
+  ["deliveroo", "Deliveroo", "Food", "food-delivery", "Europe", 62, "associate", "regional"],
+  ["just-eat", "Just Eat", "Food", "food-delivery", "Europe", 60, "associate", "regional"],
+  ["glovo", "Glovo", "Food", "food-delivery", "Europe", 56, "associate", "regional"],
+  ["swiggy", "Swiggy", "Food", "food-delivery", "Asia", 60, "associate", "regional"],
+  ["zomato", "Zomato", "Food", "food-delivery", "Asia", 60, "associate", "regional"],
+  ["meituan", "Meituan", "Food", "food-delivery", "Asia", 70, "official", "regional"],
+  // Travel, mobility and logistics
+  ["airbnb", "Airbnb", "Travel", "hospitality", "North America", 82, "principal", "global"],
+  ["marriott", "Marriott", "Travel", "hospitality", "North America", 80, "principal", "global"],
+  ["hilton", "Hilton", "Travel", "hospitality", "North America", 80, "principal", "global"],
+  ["expedia", "Expedia", "Travel", "travel-booking", "North America", 74, "official", "global"],
+  ["tripadvisor", "Tripadvisor", "Travel", "travel-reviews", "North America", 66, "official", "global"],
+  ["trivago", "Trivago", "Travel", "travel-meta", "Europe", 60, "associate", "global"],
+  ["hotels-com", "Hotels.com", "Travel", "travel-booking", "North America", 62, "associate", "global"],
+  ["trip-com", "Trip.com", "Travel", "travel-booking", "Asia", 70, "official", "global"],
+  ["oyo", "Oyo", "Travel", "hospitality", "Asia", 54, "associate", "emerging"],
+  ["lyft", "Lyft", "Travel", "mobility", "North America", 64, "official", "regional"],
+  ["gojek", "Gojek", "Travel", "mobility", "Asia", 60, "associate", "regional"],
+  ["dpd", "DPD", "Logistics", "logistics", "Europe", 62, "associate", "regional"],
+  ["hermes", "Hermes", "Logistics", "logistics", "Europe", 58, "associate", "regional"],
+  ["usps", "USPS", "Logistics", "logistics", "North America", 64, "associate", "regional"],
+];
+
+const toEntry = (row, fictional) => {
+  const [id, name, industry, group, region, prestige, maxTier, scale, mark, bg, fg] = row;
+  return { id, name, industry, group, region, prestige, maxTier, scale, fictional, ...(fictional ? { mark, colors: [bg, fg] } : {}) };
+};
+
+export const SPONSOR_CATALOG = [...REAL.map((r) => toEntry(r, false)), ...REAL_SIMPLE_ICONS.map((r) => toEntry(r, false)), ...FICTIONAL.map((r) => toEntry(r, true))];
+const BY_ID = new Map(SPONSOR_CATALOG.map((s) => [s.id, s]));
+
+/** Older saves stored sponsors under these ids. */
+export const LEGACY_SPONSOR_IDS = {
+  sp_t_1: "emirates", sp_t_2: "etihad", sp_t_3: "oracle", sp_t_4: "mastercard", sp_t_5: "hp", sp_t_6: "petronas",
+  sp_t_7: "aramco", sp_t_8: "revolut", sp_t_9: "atlassian", sp_k_1: "nike", sp_k_2: "adidas", sp_k_3: "puma",
+  sp_k_4: "under-armour", sp_k_5: "castore", sp_s_1: "meta", sp_s_2: "snapdragon", sp_s_3: "aws", sp_s_4: "google",
+  sp_s_5: "bybit", sp_rw_1: "monster-energy", sp_rw_2: "pirelli", sp_rw_3: "mobil-1", sp_rw_4: "shell",
+  sp_h_1: "delta", sp_h_2: "perplexity", sp_h_3: "ray-ban",
+};
+
+export const findSponsor = (id) => BY_ID.get(id) || BY_ID.get(LEGACY_SPONSOR_IDS[id]) || null;
+export const canonicalSponsorId = (id) => (BY_ID.has(id) ? id : LEGACY_SPONSOR_IDS[id] && BY_ID.has(LEGACY_SPONSOR_IDS[id]) ? LEGACY_SPONSOR_IDS[id] : id);
+
+/** Kept for older imports: the catalogue is the sponsor list. */
+export const sponsors = SPONSOR_CATALOG;

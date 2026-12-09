@@ -18,10 +18,11 @@
  */
 
 import { buildChampionship } from "../utils/championshipModel.js";
+import { REGULATIONS } from "./weekend/regulations.js";
 
 // ─── F1 Points Table ─────────────────────────────────────────────────────────
-const F1_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
-export const SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1];
+const F1_POINTS = REGULATIONS.points.grandPrix;
+export const SPRINT_POINTS = REGULATIONS.points.sprint;
 
 /**
  * Record a completed race into state.raceHistory.

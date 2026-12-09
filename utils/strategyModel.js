@@ -27,8 +27,10 @@ import {
   getOvertakingDifficulty,
   DRY_COMPOUNDS,
   PIT_LOSS_BASE,
+  pitLossOf,
 } from "../game/paceModel.js";
 import { strategies } from "../data/strategies.js";
+import { DEFAULT_SC_WINDOW } from "../game/raceEvents.js";
 import { getTrackStrategyProfile } from "../data/strategyProfiles.js";
 
 export const MAX_STOPS = 3;
@@ -121,14 +123,34 @@ export function samePlan(a, b) {
 
 export function encodePlanLabel(plan) {
   const head = plan.compounds.map((c) => KEY[c] || "M").join(" -> ");
-  return plan.pitLaps.length ? `${head} (Custom: pit ${plan.pitLaps.map((l) => `L${l}`).join(", ")})` : `${head} (Custom)`;
+  const sc = plan.scWindow && plan.scWindow !== DEFAULT_SC_WINDOW ? `; SC window ${plan.scWindow}` : "";
+  return plan.pitLaps.length ? `${head} (Custom: pit ${plan.pitLaps.map((l) => `L${l}`).join(", ")}${sc})` : `${head} (Custom${sc})`;
+}
+
+/** Safety-car window stored in a custom label ("; SC window 18"), or null for the default. */
+export function parseScWindow(label) {
+  const m = /SC window\s+(\d+)/i.exec(String(label || ""));
+  return m ? Number(m[1]) : null;
+}
+
+/** Key for a driver's wet-race contingency plan in weekendProgress.selectedStrategies. */
+export const wetPlanKey = (driverName) => `${driverName}::wet`;
+
+/**
+ * The label the race uses for a driver: in a wet race the wet contingency plan
+ * if one was locked, otherwise the (dry) plan, which the engines then adapt.
+ */
+export function strategyLabelFor(selected, driverName, isWet) {
+  if (!selected) return undefined;
+  if (isWet && selected[wetPlanKey(driverName)] !== undefined) return selected[wetPlanKey(driverName)];
+  return selected[driverName];
 }
 
 /** Pit laps stored in a custom label, or null for preset / free-text labels. */
 export function parseCustomPitLaps(label) {
   const m = /\(Custom:\s*pit\s+([^)]*)\)/i.exec(String(label || ""));
   if (!m) return null;
-  const laps = [...m[1].matchAll(/L(\d+)/gi)].map((x) => Number(x[1]));
+  const laps = [...m[1].split(";")[0].matchAll(/L(\d+)/gi)].map((x) => Number(x[1]));
   return laps.length ? laps : null;
 }
 
@@ -193,7 +215,8 @@ export function planFromLabel(label, profile, totalLaps) {
   if (!label) return null;
   const compounds = engineCompoundPlan(label);
   const custom = sanitizeCustomPitLaps(parseCustomPitLaps(label), totalLaps, compounds.length);
-  return { compounds, pitLaps: custom || enginePitLaps(profile, compounds, totalLaps) };
+  const scWindow = parseScWindow(label);
+  return { compounds, pitLaps: custom || enginePitLaps(profile, compounds, totalLaps), ...(scWindow ? { scWindow } : {}) };
 }
 
 // ─── Projection ──────────────────────────────────────────────────────────────
@@ -221,7 +244,7 @@ export function projectPlan(profile, plan, totalLaps) {
       const age = lap - start;
       let t = expectedLapTime(profile, { compound, tyreAge: age, lap, totalLaps });
       const pit = lap === end && s < plan.compounds.length - 1;
-      if (pit) t += PIT_LOSS + PIT_LOSS_EXTRA;
+      if (pit) t += pitLossOf(profile) + PIT_LOSS_EXTRA;
       stintTotal += t;
       laps.push({ lap, compound, stint: s, age: age + 1, wear: tyreWearPct(profile, compound, age + 1), lapTime: t, pit });
     }
@@ -372,7 +395,7 @@ export function compareStrategies({ profile, field, driverName, totalLaps, rec }
       delta: r.proj.total - recEval.proj.total,
       finish: range.likely,
       stops: r.plan.pitLaps.length,
-      pitLoss: r.plan.pitLaps.length * (PIT_LOSS + PIT_LOSS_EXTRA),
+      pitLoss: r.plan.pitLaps.length * (pitLossOf(profile) + PIT_LOSS_EXTRA),
       peakWear: risk.peak,
       risk: risk.level,
       riskReason: risk.reason,

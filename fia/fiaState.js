@@ -4,6 +4,8 @@
  * Shares circuit definitions and team roster references from existing data.
  */
 
+import { saveStore } from '../lib/desktop.js';
+
 export const FIA_SAVE_KEY = 'f1-fia-save';
 
 // ── Default Regulations ─────────────────────────────────────────────────────
@@ -85,12 +87,12 @@ export function getFIACareer() {
 export function saveFIACareer() {
   if (!fiaCareer) return;
   fiaCareer.lastSaved = Date.now();
-  localStorage.setItem(FIA_SAVE_KEY, JSON.stringify(fiaCareer));
+  saveStore.set(FIA_SAVE_KEY, JSON.stringify(fiaCareer));
 }
 
 export function loadFIACareer() {
   try {
-    const raw = localStorage.getItem(FIA_SAVE_KEY);
+    const raw = saveStore.get(FIA_SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     // Migration: ensure regulation blocks exist
@@ -106,12 +108,12 @@ export function loadFIACareer() {
 }
 
 export function deleteFIACareer() {
-  localStorage.removeItem(FIA_SAVE_KEY);
+  saveStore.remove(FIA_SAVE_KEY);
   fiaCareer = null;
 }
 
 export function hasFIASave() {
-  return !!localStorage.getItem(FIA_SAVE_KEY);
+  return !!saveStore.get(FIA_SAVE_KEY);
 }
 
 // ── License helpers ──────────────────────────────────────────────────────────

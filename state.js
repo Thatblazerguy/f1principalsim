@@ -6,6 +6,8 @@ import { ensureFinanceState } from "./utils/financeSystem.js";
 import { ensureEngineeringState } from "./utils/engineeringSystem.js";
 import { calendar } from "./data/calendar.js";
 import { syncStandingsFromHistory } from "./utils/championshipModel.js";
+import { ensureSponsorship } from "./game/sponsorship/registry.js";
+import { ensureAllBranding, applyTeamBranding } from "./utils/teamBranding.js";
 
 export const state = {
   team: null,
@@ -43,6 +45,21 @@ export const state = {
     loanedOut: []
   }
 };
+
+// Top-level keys every career starts with; anything else (engineering, awards,
+// setup lab, ...) belongs to one career and is dropped by resetState().
+const BASE_STATE_KEYS = new Set([...Object.keys(state), 'isDemo']);
+
+/**
+ * Clear the in-memory career so another one can be loaded or started without
+ * inheriting systems from the previous one.
+ */
+export function resetState() {
+  for (const key of Object.keys(state)) {
+    if (!BASE_STATE_KEYS.has(key)) delete state[key];
+  }
+  hydrateState({});
+}
 
 export function resetAiTeams() {
   state.aiTeams = createAiTeams();
@@ -174,6 +191,16 @@ export function hydrateState(payload) {
 
     ensureFinanceState(state);
     ensureEngineeringState(state);
+
+    // Sponsor registry: migrate old five-slot saves, rebuild the one-team-per-
+    // sponsor index (resolving any duplicates) and give AI teams sponsors the
+    // first time. Then team identity (colours, livery) for every team.
+    if (state.team) {
+      const { conflicts } = ensureSponsorship(state);
+      if (conflicts.length) console.info(`[sponsors] resolved ${conflicts.length} sponsor conflicts`, conflicts);
+    }
+    ensureAllBranding(state);
+    applyTeamBranding(state.team);
 
     // Race results are the authoritative source for points: realign the stored
     // standings with them (fixes saves that drifted, e.g. points given to a DNF).

@@ -1,8 +1,9 @@
 import { applySessionWear, ensureEngineeringState } from "../utils/engineeringSystem.js";
 import {
   makeRng, newRaceSeed, getRaceRules, decideRaceWeather, rollNeutralisations, inRange,
-  rollStartIncidents, selectAIStrategy, rollRetirement, breaksCompoundRule, isClassified,
+  rollStartIncidents, selectAIStrategy, rollRetirement, breaksCompoundRule, isClassified, DEFAULT_SC_WINDOW,
 } from "./raceEvents.js";
+import { parseCustomPitLaps, sanitizeCustomPitLaps, parseScWindow, strategyLabelFor } from "../utils/strategyModel.js";
 import { strategies } from "../data/strategies.js";
 import { state } from "../state.js";
 import { raceIntelActive, decideAiRace } from "./ai/raceIntelligence.js";
@@ -24,7 +25,7 @@ import {
   DRIVE_MODES,
   ERS_DELTA,
   DRY_COMPOUNDS,
-  PIT_LOSS_BASE,
+  pitLossOf,
   SC_PIT_FACTOR,
   VSC_PIT_FACTOR,
 } from "./paceModel.js";
@@ -82,7 +83,7 @@ export class LiveRaceEngine {
     // The weekend's weather (set at qualifying) wins; otherwise roll for it.
     this.isWet = decideRaceWeather(track, weekendContext, this.rules, this.rng);
     // Safety car / VSC windows by leader lap (shared rules with the quick sim)
-    const { scRange, vscRange } = rollNeutralisations(laps, this.rules, this.rng);
+    const { scRange, vscRange } = rollNeutralisations(laps, this.rules, this.rng, track);
     this.scRange = scRange;
     this.vscRange = vscRange;
     this.neutralisation = null; // null | "SC" | "VSC"
@@ -136,13 +137,21 @@ export class LiveRaceEngine {
 
         // Starting compound and stint plan from the chosen (or AI-picked) strategy
         const roundStrats = this.track.round ? (strategies[this.track.round] || []) : [];
-        const pick = playerSelectedStrategies?.[driver.name];
+        const pick = strategyLabelFor(playerSelectedStrategies, driver.name, this.isWet);
         const strat = pick
           ? (roundStrats.find(st => st.id === pick)?.label ?? String(pick))
           : (selectAIStrategy(roundStrats, team, this.rng, this.rules)?.label ?? "M -> H");
         let plan = parseStrategyCompounds(strat).filter(c => DRY_COMPOUNDS.includes(c));
         if (plan.length === 0) plan = ["Medium", "Hard"];
-        if (this.isWet) plan = ["Intermediate"];
+        if (this.isWet) {
+          // A wet plan (intermediates / full wets) is used as written; otherwise intermediates
+          const wet = parseStrategyCompounds(strat).filter(c => c === "Intermediate" || c === "Wet");
+          plan = wet.length ? wet : ["Intermediate"];
+        }
+        // The player's locked plan (strategy workstation): the race engineer calls
+        // the stops on these laps, and runs them itself on auto.
+        const lockedPits = isPlayer && pick ? sanitizeCustomPitLaps(parseCustomPitLaps(strat), this.totalLaps, plan.length) : null;
+        const lockedPlan = lockedPits ? { pitLaps: lockedPits.slice(), compounds: plan.slice(), scWindow: parseScWindow(strat) || DEFAULT_SC_WINDOW, label: strat } : null;
         const startCompound = plan[0];
         const expected = expectedLapTime(profile, { compound: startCompound, tyreAge: 0, lap: 1, totalLaps: this.totalLaps });
         const speedKms = (this.track.baseTime / expected) * 220;
@@ -168,6 +177,7 @@ export class LiveRaceEngine {
           tyreAge: 0,          // effective laps of wear on this set
           plan,
           planIdx: 0,
+          lockedPlan,
           stints: [{ compound: startCompound, startLap: 1, endLap: null }],
           usedCompounds: [startCompound],
           profile,
@@ -297,6 +307,13 @@ export class LiveRaceEngine {
     car.stints[car.stints.length - 1].endLap = car.pitLap ?? car.lapTimes.length;
     car.stints.push({ compound: next, startLap: (car.pitLap ?? car.lapTimes.length) + 1, endLap: null });
     car.nextTire = null;
+    if (car.lockedPlan) {
+      // This stop replaces the next planned one (even if it came early under a safety car)
+      const lp = car.lockedPlan;
+      const at = car.pitLap ?? car.lapTimes.length;
+      if (lp.pitLaps.length && lp.pitLaps[0] <= at + lp.scWindow) lp.pitLaps.shift();
+      lp.pitLaps = lp.pitLaps.filter((l) => l > at + 3);
+    }
     car._commsFlags = { tireWarning50: false, tireWarning75: false, ersWarning: false };
 
     const exitPos = this.cars.filter(c => !c.retired && c.distance > car.distance).length + 1;
@@ -605,7 +622,7 @@ export class LiveRaceEngine {
           car.pitStopStatus = "Pitting";
           // Stops are cheaper while the field is neutralised
           const pitFactor = this.neutralisation === "SC" ? SC_PIT_FACTOR : this.neutralisation === "VSC" ? VSC_PIT_FACTOR : 1;
-          car.pitTimer = PIT_LOSS_BASE * pitFactor + this.rng() * 1.5;
+          car.pitTimer = pitLossOf(car.profile) * pitFactor + this.rng() * 1.5;
           if (this.neutralisation) car.neutralStop = true;
           car.pitEntryPos = this.cars.indexOf(car) + 1;
           car.pitLap = car.lapTimes.length;

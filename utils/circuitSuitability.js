@@ -23,7 +23,7 @@ import { CIRCUIT_LIBRARY } from '../fia/circuitLibrary.js';
 
 const SUITABILITY_AMPLITUDE = 1.2; // ±1.2s at extreme ends
 
-const PILLAR_WEIGHTS = {
+export const PILLAR_WEIGHTS = {
   power:   0.20,
   aero:    0.18,
   mech:    0.18,
