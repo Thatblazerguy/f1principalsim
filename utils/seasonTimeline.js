@@ -2,11 +2,14 @@ import { processMarketDay } from "../game/transferMarket.js";
 import { processScoutingDay } from "../game/scouting.js";
 import { processAcademyDay } from "../game/academyEngine.js";
 import { processFacilityProjects } from "./financeSystem.js";
+import { processProjectCompletions } from "./devProjects.js";
 
-const BASE_SEASON_YEAR = 2026;
-const BASE_SEASON_START_MONTH = 2; // March (0-indexed)
-const BASE_SEASON_START_DAY = 1;
-const RACE_INTERVAL_DAYS = 14;
+import { getRoundRaceDay, getSeasonDate } from "./seasonCalendar.js";
+import { processMonthlyAwards } from "../game/awards/index.js";
+
+// Date arithmetic lives in seasonCalendar.js (no game imports); re-exported for existing callers.
+export { getRoundRaceDay, getSeasonDate };
+
 const R_AND_D_DAYS = 7;
 const BUILD_MIN_DAYS = 7;
 const BUILD_MAX_DAYS = 14;
@@ -20,18 +23,8 @@ function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
-export function getRoundRaceDay(round) {
-  return 1 + (Math.max(1, Number(round) || 1) - 1) * RACE_INTERVAL_DAYS;
-}
-
 export function getDaysUntilRound(round, currentDay) {
   return Math.max(0, getRoundRaceDay(round) - (Number(currentDay) || 1));
-}
-
-export function getSeasonDate(seasonYear = 1, day = 1) {
-  const date = new Date(Date.UTC(BASE_SEASON_YEAR + (seasonYear - 1), BASE_SEASON_START_MONTH, BASE_SEASON_START_DAY));
-  date.setUTCDate(date.getUTCDate() + Math.max(0, day - 1));
-  return date;
 }
 
 export function formatSeasonDate(seasonYear = 1, day = 1) {
@@ -171,6 +164,8 @@ export function simulateNextDay(state) {
 
   state.season.currentDay += 1;
   const completedUpgrades = processCompletedUpgrades(state);
+  // Catch-up: deliver any development project whose delivery round has already passed
+  try { processProjectCompletions(state); } catch (err) { console.error("Project completion failed", err); }
   const daysUntilRace = getDaysUntilRound(state.season.round, state.season.currentDay);
 
   // Academy scouting runs inside the same tick (synchronously) so a multi-day
@@ -195,11 +190,17 @@ export function simulateNextDay(state) {
   // Driver market: scouting progress, interest changes, AI pre-contracts and seat filling
   try { processMarketDay(state); } catch (err) { console.error("Driver market day failed", err); }
 
+  // Driver of the Month: on the first day of a new calendar month, last month's award
+  let monthlyAwards = [];
+  try { monthlyAwards = processMonthlyAwards(state); } catch (err) { console.error("Monthly awards failed", err); }
+  monthlyAwards.forEach(a => addTimelineNotification(state, `${a.driver} is Driver of the Month for ${a.monthLabel}.`));
+
   return {
     advanced: true,
     reason: "ok",
     completedUpgrades,
     completedFacilities,
     daysUntilRace,
+    monthlyAwards,
   };
 }

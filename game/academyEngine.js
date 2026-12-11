@@ -20,6 +20,7 @@
  * game/development.js (once per season, guarded by academy.lastProcessedYear).
  */
 
+import { juniorPotentialReview } from "./driverRatings.js";
 import { generateAcademyProspect, REGIONS, getMaxAcademySize, getAcademyXPRequired, getFacilityUpgradeCost } from "./academy.js";
 import { Driver } from "./driver.js";
 import { overall, hash, prospects as poolProspects } from "./transferMarket.js";
@@ -1243,6 +1244,7 @@ export function academySeasonEnd(state, currentYear) {
       const sl = SERIES[sid].sl[row.pos - 1] || 0;
       const entry = { year: currentYear, series: sid, pos: row.pos, points: d.juniorStats.points, wins: d.juniorStats.wins, podiums: d.juniorStats.podiums, starts: d.juniorStats.starts, team: kind === "loan" ? d.loanStatus?.team : d.juniorTeam };
       d.juniorHistory = [entry, ...(d.juniorHistory || [])].slice(0, 12);
+      juniorPotentialReview(d, currentYear, { pos: row.pos, field: table.rows.length, wins: entry.wins, podiums: entry.podiums, starts: entry.starts, tier: SERIES[sid].tier, current: ovr(d) });
       if (sl) d.slHistory = [...(d.slHistory || []), { year: currentYear, series: sid, pts: sl }].slice(-6);
       if (kind === "academy" || kind === "loan") {
         d.careerTimeline.unshift({ seasonYear: currentYear, event: `${SERIES[sid].label} P${row.pos}`, detail: `${entry.points} points, ${entry.wins} wins, ${entry.podiums} podiums${sl ? `, ${sl} Super Licence points` : ""}` });

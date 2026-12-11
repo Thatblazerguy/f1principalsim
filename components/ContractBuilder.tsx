@@ -5,6 +5,7 @@ import { getDriverHeadshotUrl } from '../data/drivers.js';
 import { HUB, btn, btnClass, iconBtn } from './HubLayout.tsx';
 import { DriverToolsModal } from './DriverToolsModal.tsx';
 import { useTween } from './driverToolsMotion.ts';
+import { baseOVR } from '../game/driverRatings.js';
 import {
   CONTRACT_LIMITS,
   MONEY_RAISE,
@@ -13,7 +14,6 @@ import {
   computeReserveOfferOdds,
   computeRenewalOdds,
   getRenewalAsking,
-  driverOverall,
 } from '../utils/contractOfferModel.js';
 
 export type ContractTerms = { salary: number; seasons: number };
@@ -162,7 +162,7 @@ export function ContractBuilder({
             <p className="ctb-kicker">{mode === 'market' ? 'Reserve contract offer' : mode === 'renew' ? 'Contract renewal' : mode === 'salary' ? 'Salary negotiation' : 'Reserve role offer'}</p>
             <h3 className="ctb-title" id={titleId}>{driver.name}</h3>
             <span style={{ fontSize: 12, color: HUB.textMuted }}>
-              Age {driver.age ?? '–'} · {driverOverall(driver)} overall · {mode === 'market' ? 'asking' : 'currently on'} ${base}M a season{talks ? ` · ${driver.contractYearsRemaining ?? '–'} ${driver.contractYearsRemaining === 1 ? 'season' : 'seasons'} left · morale ${driver.morale ?? '–'}` : ''}
+              Age {driver.age ?? '–'} · {baseOVR(driver)} overall · {mode === 'market' ? 'asking' : 'currently on'} ${base}M a season{talks ? ` · ${driver.contractYearsRemaining ?? '–'} ${driver.contractYearsRemaining === 1 ? 'season' : 'seasons'} left · morale ${driver.morale ?? '–'}` : ''}
             </span>
           </div>
         </div>

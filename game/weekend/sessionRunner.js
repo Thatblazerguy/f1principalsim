@@ -232,14 +232,24 @@ export function raceSeedFor(wp, sessionId) {
   return sessionId === "SPRINT" ? ((base + 1) >>> 0) : base;
 }
 
-/** Start a race session. `objective` only matters for the Grand Prix. */
-export function beginRace(s, ctx, sessionId, { objective = "points", mode = "quick" } = {}) {
+/**
+ * Start a race session. `objective` only matters for the Grand Prix.
+ * `strategy` is the confirmed plan from the Race Strategy Room
+ * (game/strategy/raceStrategy.js snapshotStrategy). It is frozen into the
+ * session record here, once, and the race reads exactly that copy: nothing
+ * regenerates or overrides it when the race starts or resumes.
+ */
+export function beginRace(s, ctx, sessionId, { objective = "points", mode = "quick", strategy = null } = {}) {
   const { wp } = ctx;
   const rec = sessionRecord(wp, sessionId);
   if (rec?.status === "in_progress") return rec;
   if (!startSession(wp, sessionId)) return null;
   decideWeekendWeather(s, ctx);
-  updateSession(wp, sessionId, { seed: raceSeedFor(wp, sessionId), objective, commands: [], lap: 0, mode, standingsBefore: JSON.parse(JSON.stringify(s.standings || { drivers: {}, teams: {} })) });
+  updateSession(wp, sessionId, {
+    seed: raceSeedFor(wp, sessionId), objective, commands: [], lap: 0, mode,
+    ...(strategy ? { strategy: JSON.parse(JSON.stringify(strategy)) } : {}),
+    standingsBefore: JSON.parse(JSON.stringify(s.standings || { drivers: {}, teams: {} })),
+  });
   return sessionRecord(wp, sessionId);
 }
 
@@ -252,7 +262,7 @@ export function createRaceSim(s, ctx, sessionId) {
   const sim = new QuickRaceSim(
     teams, round, raceLapsFor(ctx, sessionId), gridFor(wp, sessionId),
     sprint ? {} : wp.selectedStrategies, wp.weekendContext, sprint ? "points" : (rec.objective || "points"),
-    { seed: rec.seed, sprint },
+    { seed: rec.seed, sprint, ...(rec.strategy ? { strategy: rec.strategy } : {}) },
   );
   if (rec.lap > 0 || rec.commands?.length) sim.replay(rec.commands || [], rec.lap || 0);
   return sim;

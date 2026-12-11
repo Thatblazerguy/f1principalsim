@@ -39,10 +39,18 @@ import {
   pitLossOf,
   SC_PIT_FACTOR,
   VSC_PIT_FACTOR,
+  COMPOUNDS,
 } from "./paceModel.js";
 import { parseCustomPitLaps, sanitizeCustomPitLaps, parseScWindow, strategyLabelFor } from "../utils/strategyModel.js";
+import {
+  QUICK_RACE_MODES, DEFAULT_APPROACH, FUEL_MODES, RISK_MODES, initialFuelDebt, fuelDelta,
+  FUEL_SAVED_PER_SC_LAP, FUEL_SAVED_PER_VSC_LAP, wetnessAt, crossoverLapOf, mixedLapTime, isWetTyre,
+  plannedPitDecision, scPitDecision, weatherPitDecision, windowFor, dryCompoundAfterRain,
+  tyreForWetness, CROSSOVER_WETNESS,
+} from "./strategy/raceStrategy.js";
 import { raceIntelActive, decideAiRace } from "./ai/raceIntelligence.js";
 import { makeSectorModel } from "./weekend/sectorModel.js";
+import { createOrderState, issueOrder, lapEffects, applySwapLift, passAdjust, onPass, reviewLap } from "./strategy/teamOrders.js";
 
 // ─── Utility ──────────────────────────────────────────────────────────────────
 
@@ -98,6 +106,58 @@ function planPitLaps(profile, plan, laps, jitter, rng) {
   return pits.sort((a, b) => a - b).filter((l, i, arr) => i === 0 || l - arr[i - 1] >= 3);
 }
 
+// ─── Battle tracking (Driver of the Week racecraft) ──────────────────────────
+
+/**
+ * Wheel-to-wheel record for one car, filled in from the overtaking model as
+ * the race runs (no extra randomness, so the same seed still replays the same
+ * race). A "defence" is a failed overtaking attempt against this car: the car
+ * behind was close enough to try and the model said no. Consecutive attempts
+ * by the same attacker (no more than BATTLE_GAP_LAPS apart) form one spell.
+ * `deficit` is how much quicker the attacker's underlying pace was (s/lap).
+ */
+const BATTLE_GAP_LAPS = 2;
+function newBattle() {
+  return { attempts: 0, pressureLaps: 0, lastPressureLap: 0, passes: 0, passQuality: 0, passOdds: [], lostOnTrack: 0, spells: [], open: {} };
+}
+function closeSpell(car, attacker, held) {
+  const sp = car.battle.open[attacker];
+  if (!sp) return;
+  delete car.battle.open[attacker];
+  if (sp.attempts < 2 && held) return; // a single look is not a battle
+  car.battle.spells.push({
+    by: attacker, from: sp.from, to: sp.to, attempts: sp.attempts,
+    deficit: +(sp.deficitSum / sp.attempts).toFixed(3), held, pos: sp.pos,
+  });
+}
+function recordDefence(def, att, lap, deficit, pos) {
+  const b = def.battle;
+  b.attempts += 1;
+  if (b.lastPressureLap !== lap) { b.pressureLaps += 1; b.lastPressureLap = lap; }
+  const name = att.driver.name;
+  const sp = b.open[name];
+  if (sp && lap - sp.to > BATTLE_GAP_LAPS) closeSpell(def, name, true);
+  const cur = b.open[name];
+  if (cur) { cur.to = lap; cur.attempts += 1; cur.deficitSum += deficit; }
+  else b.open[name] = { from: lap, to: lap, attempts: 1, deficitSum: deficit, pos };
+}
+/** Close spells nobody has renewed for a while (the attacker dropped back or pitted). */
+function expireSpells(cars, lap) {
+  cars.forEach((c) => {
+    for (const [name, sp] of Object.entries(c.battle.open)) if (lap - sp.to > BATTLE_GAP_LAPS) closeSpell(c, name, true);
+  });
+}
+/** Compact battle stats for the race result. */
+function battleSummary(c) {
+  const b = c.battle;
+  for (const name of Object.keys(b.open)) closeSpell(c, name, true);
+  return {
+    attempts: b.attempts, pressureLaps: b.pressureLaps,
+    passes: b.passes, passQuality: +b.passQuality.toFixed(3), passOdds: b.passOdds, lostOnTrack: b.lostOnTrack,
+    spells: b.spells,
+  };
+}
+
 function positionsOf(cars) {
   const racing = cars.filter((c) => !c.retired).sort((a, b) => a.cum - b.cum);
   const out = racing.slice();
@@ -110,23 +170,33 @@ function positionsOf(cars) {
 // ─── Player race controls (quick race pit wall) ───────────────────────────────
 
 /**
- * In-race settings the player can change from the quick race pit wall.
+ * In-race settings the player can change from the quick race pit wall
+ * (defined with the rest of race management in strategy/raceStrategy.js).
  * Pace mode trades lap time against mistakes and some tyre wear; tyre
  * management trades lap time against tyre wear only. Both stack on the
  * race objective (OBJECTIVE_MODS).
  */
-export const QUICK_RACE_MODES = {
-  pace: {
-    Push:     { pace: -0.22, wear: 1.1,  mistakes: 1.35 },
-    Balanced: { pace: 0,     wear: 1.0,  mistakes: 1.0 },
-    Conserve: { pace: 0.3,   wear: 0.93, mistakes: 0.7 },
-  },
-  tyres: {
-    Attack:   { pace: -0.12, wear: 1.18 },
-    Normal:   { pace: 0,     wear: 1.0 },
-    Preserve: { pace: 0.18,  wear: 0.84 },
-  },
-};
+export { QUICK_RACE_MODES };
+
+/** Recompute a car's per-lap modifiers from its objective, modes and risk tolerance. */
+function applyModes(c) {
+  const pm = QUICK_RACE_MODES.pace[c.paceMode] || QUICK_RACE_MODES.pace.Balanced;
+  const tm = QUICK_RACE_MODES.tyres[c.tyreMode] || QUICK_RACE_MODES.tyres.Normal;
+  c.stratPace = c.obj.pace + pm.pace + tm.pace;
+  c.wearRate = c.obj.wear * pm.wear * tm.wear;
+  c.mistakeMult = c.obj.mistakes * pm.mistakes * (c.risk?.mistakes ?? 1);
+}
+
+/** A confirmed strategy's tyres made legal for the conditions the race starts in. */
+function legalStrategyPlan(sp, isWet, sprint) {
+  let comps = (sp.compounds || []).filter((c) => COMPOUNDS[c]);
+  if (!comps.length) comps = ["Medium", "Hard"];
+  if (sprint) return [isWet ? (isWetTyre(comps[0]) ? comps[0] : "Intermediate") : (isWetTyre(comps[0]) ? "Medium" : comps[0])];
+  if (isWet) return [isWetTyre(comps[0]) ? comps[0] : "Intermediate", ...comps.slice(1).filter((c) => !isWetTyre(c))];
+  comps = comps.map((c, i) => (isWetTyre(c) ? (i === 0 ? "Medium" : "Hard") : c));
+  if (new Set(comps).size < 2) comps.push(comps[0] === "Hard" ? "Medium" : "Hard");
+  return comps;
+}
 
 // ─── Main Simulation ──────────────────────────────────────────────────────────
 
@@ -148,8 +218,10 @@ export const QUICK_RACE_MODES = {
  * @param {object} [playerSelectedStrategies={}]  Player driver name → strategy id
  * @param {object} [weekendContext=null]   Pre-calculated performance context
  * @param {string} [selectedObjective]     Player's race objective id
- * @param {object} [options]               { seed, sprint, mlTeams } — the same seed replays the same race;
+ * @param {object} [options]               { seed, sprint, mlTeams, strategy } — the same seed replays the same race;
  *                                         sprint: short race, no mandatory stop;
+ *                                         strategy: the confirmed pre-race strategy (strategy/raceStrategy.js
+ *                                         snapshotStrategy): per-driver plans and the race's weather;
  *                                         mlTeams: Set of team names whose AI uses the race-intelligence
  *                                         models (evaluation only; default: every AI team)
  */
@@ -181,6 +253,18 @@ export class QuickRaceSim {
     const useML = raceIntelActive(state) && !options.sprint; // sprints have no mandatory stop
     Object.assign(this, { seed, rng, rules, isWet, difficulty, scRange, vscRange, useML });
 
+    // ── Confirmed pre-race strategy (Race Strategy Room) ─────────────────────
+    // Races without one (older saves, races already under way) run exactly as before.
+    const strat = options.strategy || null;
+    const change = strat?.weather?.change || null;
+    const changeFits = change && ((change.kind === "rain" && !isWet) || (change.kind === "drying" && isWet));
+    this.strategyMode = Boolean(strat);
+    this.weather = changeFits && !options.sprint ? { startWet: isWet, change } : null;
+    this.crossoverLap = this.weather ? crossoverLapOf(this.weather, laps) : null;
+    this.wetNow = isWet;
+    this.wetness = isWet ? 1 : 0;
+    const stratRng = makeRng(`${seed}:strategy`);
+
     // ── Build the field ───────────────────────────────────────────────────────
     const cars = teams.flatMap((team) =>
       team.drivers.map((driver) => {
@@ -202,22 +286,42 @@ export class QuickRaceSim {
           // Season setting: aggressive AI races harder (better attacks and defence) but errs more
           profile = withAiAggression(profile, rules);
         }
-        // Sprints are flat-out on one set: no mandatory stop, pick the tyre that lasts the distance
-        const plan = options.sprint
-          ? [isWet ? "Intermediate" : (tyreLife(profile, "Soft") >= laps ? "Soft" : "Medium")]
-          : buildCompoundPlan(chosenStrat?.label, isWet);
-        // A custom plan from the weekend strategy workstation carries its own pit
-        // laps (and, for a safety-car play, how far ahead a stop may come forward)
-        const customPits = isPlayer && !options.sprint ? sanitizeCustomPitLaps(parseCustomPitLaps(chosenStrat?.label), laps, plan.length) : null;
-        const pitLaps = options.sprint ? [] : customPits || (isWet ? [] : planPitLaps(profile, plan, laps, isPlayer ? 1 : 3, rng));
-        const scWindow = (customPits && parseScWindow(chosenStrat?.label)) || DEFAULT_SC_WINDOW;
+        // Changing weather: every car carries a dry and a wet profile and switches with the track
+        let profiles = null;
+        if (this.weather) {
+          let other = buildPaceProfile({ team, driver, track, isWet: !isWet, weekendContext, appState: state });
+          if (!isPlayer && rules.aiAggression) other = withAiAggression(other, rules);
+          profiles = isWet ? { dry: other, wet: profile } : { dry: profile, wet: other };
+        }
+        const sp = isPlayer && strat ? strat.plans?.[driver.name] || null : null;
+        const spApproach = sp ? { ...DEFAULT_APPROACH, ...(sp.approach || {}) } : null;
+        const spRisk = spApproach ? RISK_MODES[spApproach.risk] || RISK_MODES.Normal : null;
+
+        let plan;
+        let pitLaps;
+        let scWindow = DEFAULT_SC_WINDOW;
+        if (sp) {
+          // The confirmed plan, as chosen: compounds, pit laps and windows (made legal for the conditions)
+          plan = legalStrategyPlan(sp, isWet, options.sprint);
+          pitLaps = options.sprint || isWet ? [] : (sanitizeCustomPitLaps(sp.pitLaps, laps, plan.length) || planPitLaps(profile, plan, laps, 1, rng));
+        } else {
+          // Sprints are flat-out on one set: no mandatory stop, pick the tyre that lasts the distance
+          plan = options.sprint
+            ? [isWet ? "Intermediate" : (tyreLife(profile, "Soft") >= laps ? "Soft" : "Medium")]
+            : buildCompoundPlan(chosenStrat?.label, isWet);
+          // A custom plan from the weekend strategy workstation carries its own pit
+          // laps (and, for a safety-car play, how far ahead a stop may come forward)
+          const customPits = isPlayer && !options.sprint ? sanitizeCustomPitLaps(parseCustomPitLaps(chosenStrat?.label), laps, plan.length) : null;
+          pitLaps = options.sprint ? [] : customPits || (isWet ? [] : planPitLaps(profile, plan, laps, isPlayer ? 1 : 3, rng));
+          scWindow = (customPits && parseScWindow(chosenStrat?.label)) || DEFAULT_SC_WINDOW;
+        }
 
         // Risky strategies can bite: a stop-go style time loss or a retirement
         const riskTriggered = rng() < riskMod;
         const riskOutcome = riskTriggered ? (rng() < 0.3 ? "DNF" : "+35s") : null;
 
         // Reliability (same model as the live race)
-        const stress = (riskMod >= 0.05 ? 1.2 : 1.0) * obj.dnf;
+        const stress = (riskMod >= 0.05 ? 1.2 : 1.0) * obj.dnf * (spRisk?.dnf ?? 1);
         const failure = rollRetirement({ team, driver, isPlayer, laps, rules, stress, appState: state, rng, highRisk: riskMod >= 0.05 });
         let dnfLap = failure?.lap ?? null;
         let dnfReason = failure?.reason ?? null;
@@ -226,11 +330,12 @@ export class QuickRaceSim {
           dnfReason = "Collision damage";
         }
 
-        return {
+        const car = {
           driver,
           team,
           isPlayer,
           profile,
+          profiles,
           plan,
           pitLaps,
           scWindow,
@@ -259,11 +364,34 @@ export class QuickRaceSim {
           retired: false,
           mistakes: 0,
           overtakes: 0,
+          battle: newBattle(),
           scStop: false,
           incident: 0,
           narrative: profile.narrative,
           mlCalls: [],
+          stratCalls: [],
+          instruction: null, // team orders: DEFEND | PUSH | MANAGE (strategy/teamOrders.js)
+          wetThreshold: this.weather && !sp ? (this.weather.change.kind === "rain" ? 0.24 + stratRng() * 0.3 : 0.18 + stratRng() * 0.26) : null,
         };
+        if (sp) {
+          car.stratPlan = true;
+          car.plannedSnapshot = { compounds: plan.slice(), pitLaps: pitLaps.slice() };
+          car.windows = isWet || options.sprint ? null : (sp.windows || []).map((w) => ({ ...w }));
+          car.scPolicy = sp.scPolicy || "window";
+          car.wetCall = sp.wetCall || "Crossover";
+          car.paceMode = QUICK_RACE_MODES.pace[spApproach.pace] ? spApproach.pace : "Balanced";
+          car.tyreMode = QUICK_RACE_MODES.tyres[spApproach.tyres] ? spApproach.tyres : "Normal";
+          car.fuelMode = FUEL_MODES[spApproach.fuel] ? spApproach.fuel : "Standard";
+          car.fuelDebt = initialFuelDebt(car.fuelMode, laps);
+          car.risk = spRisk;
+          car.attackBonus = spRisk.attack;
+          car.defendBonus = spRisk.defend;
+          car.varianceMult *= spRisk.variance;
+          // A used set (none new left of the starting compound) starts with laps on it
+          if (sp.startAge > 0 && plan[0] === sp.compounds?.[0]) car.tyreAge = sp.startAge;
+          applyModes(car);
+        }
+        return car;
       })
     );
     this.cars = cars;
@@ -296,6 +424,8 @@ export class QuickRaceSim {
     this.lap = 0;
     this.commandLog = [];
     this.result = null;
+    // Team orders (own random stream: a race without orders runs exactly as before)
+    this.orders = createOrderState(seed);
     // Sector splits use their own RNG so they never change the race
     this.sectorModel = makeSectorModel(track, teams);
     this.sectorRng = makeRng(`${seed}:sectors`);
@@ -320,6 +450,7 @@ export class QuickRaceSim {
    *  PACE  Push | Balanced | Conserve       TYRES  Attack | Normal | Preserve
    *  BOX   compound (pit at the end of the next lap)   CANCEL_BOX
    *  PIT_LAP  lap number for the next planned stop     NEXT_COMPOUND  compound for the next stop
+   *  ORDER  team order: HOLD | SWAP | RACE | DEFEND | PUSH | MANAGE | CLEAR (strategy/teamOrders.js)
    */
   command(driverName, cmd, value, { log = true } = {}) {
     const c = this.carOf(driverName);
@@ -336,15 +467,13 @@ export class QuickRaceSim {
       else if (c.pitLaps.length) c.pitLaps[0] = target;
       else c.pitLaps = [target];
       c.pitLaps.sort((a, b) => a - b);
+    } else if (cmd === 'ORDER') {
+      ok = issueOrder(this, c, value);
     } else if (cmd === 'NEXT_COMPOUND' && value) {
       c.plan = c.plan.slice(0, c.planIdx + 1).concat([value], c.plan.slice(c.planIdx + 2));
     } else ok = false;
     if (!ok) return false;
-    const pm = QUICK_RACE_MODES.pace[c.paceMode];
-    const tm = QUICK_RACE_MODES.tyres[c.tyreMode];
-    c.stratPace = c.obj.pace + pm.pace + tm.pace;
-    c.wearRate = c.obj.wear * pm.wear * tm.wear;
-    c.mistakeMult = c.obj.mistakes * pm.mistakes;
+    applyModes(c);
     if (log) this.commandLog.push({ lap: this.lap, driver: driverName, cmd, value: value ?? null });
     return true;
   }
@@ -381,27 +510,120 @@ export class QuickRaceSim {
       if (!c.retired && c.dnfLap === lap) {
         c.retired = true;
         c.stints[c.stints.length - 1].endLap = lap - 1;
+        events.push({ type: 'DNF', driver: c.driver.name, team: c.team.name, lap, reason: c.dnfReason || 'Retired', pos: posBefore.get(c.driver.name) });
       }
     });
 
+    // Neutralisations (events only; the windows were rolled at the start)
+    if (scRange && lap === scRange[0]) events.push({ type: 'SAFETY_CAR', kind: 'SC', phase: 'deployed', lap, until: scRange[1] });
+    if (scRange && lap === scRange[1] + 1) events.push({ type: 'SAFETY_CAR', kind: 'SC', phase: 'in', lap });
+    if (vscRange && lap === vscRange[0]) events.push({ type: 'SAFETY_CAR', kind: 'VSC', phase: 'deployed', lap, until: vscRange[1] });
+    if (vscRange && lap === vscRange[1] + 1) events.push({ type: 'SAFETY_CAR', kind: 'VSC', phase: 'in', lap });
+
+    // Changing weather: track wetness this lap, and the profile every car runs on
+    const weather = this.weather;
+    const w = weather ? wetnessAt(weather, lap) : (isWet ? 1 : 0);
+    const wNext = weather ? wetnessAt(weather, lap + 1) : w;
+    const peak = weather?.change?.peak ?? w;
+    if (weather) {
+      this.wetness = w;
+      const wetNow = w >= 0.5;
+      if (wetNow !== this.wetNow) {
+        this.wetNow = wetNow;
+        cars.forEach((c) => { if (c.profiles) c.profile = wetNow ? c.profiles.wet : c.profiles.dry; });
+      }
+      if (lap === weather.change.lap) events.push({ type: 'WEATHER', kind: weather.change.kind, lap, intensity: weather.change.intensity || null });
+      if (lap === this.crossoverLap) events.push({ type: 'WEATHER', kind: 'crossover', lap, to: weather.change.kind === 'rain' ? 'wet' : 'dry' });
+    }
+    const restartLap = this.strategyMode && ((scRange && lap === scRange[1] + 1) || (vscRange && lap === vscRange[1] + 1));
+
     const order = cars.filter((c) => !c.retired).sort((a, b) => a.cum - b.cum);
     const lapsLeft = laps - lap;
+    // Tyre life from the model for that tyre type (inters keep their wet-track life while the track dries)
+    const lifeOf = (car, comp) => tyreLife(weather && car.profiles ? (isWetTyre(comp) ? car.profiles.wet : car.profiles.dry) : car.profile, comp);
+    // Race order without the time lost in a stop made last lap (who is really ahead), for strategy calls
+    const hasPlans = cars.some((c) => c.stratPlan);
+    const adjCum = (x) => x.cum - (x.lastPit?.lap === lap - 1 ? x.lastPit.loss : 0);
+    const adjOrder = hasPlans ? [...order].sort((a, b) => adjCum(a) - adjCum(b)) : null;
+    // Does a tyre suit the conditions? With changing weather each car goes by its
+    // own wet/dry call (set below), not the track-wide flag, so a routine stop
+    // never fits a tyre the car's weather call would take straight off again.
+    const wantsWet = (car) => (weather && car?.wantWet != null ? car.wantWet : this.wetNow);
+    const condOk = (comp, car) => !comp || (wantsWet(car) ? isWetTyre(comp) : !isWetTyre(comp));
+    const fitConditions = (car, comp, lapsToGo) => {
+      if (!weather || condOk(comp, car)) return comp;
+      if (car.wantWet) return isWetTyre(car.compound) ? car.compound : tyreForWetness(Math.max(w, CROSSOVER_WETNESS), peak) === "Wet" ? "Wet" : "Intermediate";
+      return dryCompoundAfterRain(car.profiles?.dry || car.profile, null, lapsToGo, car.usedCompounds, lap, laps);
+    };
 
     // 1. Each car's intended lap (pace, tyres, fuel, noise, mistakes, pit)
     order.forEach((c, i) => {
-      const life = tyreLife(c.profile, c.compound);
+      const life = lifeOf(c, c.compound);
       let planned = c.pitLaps[0] === lap;
       const forced = c.tyreAge > life * 1.25 && lapsLeft > 3;
       // Under a safety car, stops are cheap: take them if one is due soon
       const nextPlanned = c.pitLaps[0];
-      const scOpportunity = (sc || vsc) && lapsLeft > 5 && c.tyreAge >= 6 && (
+      let scOpportunity = (sc || vsc) && lapsLeft > 5 && c.tyreAge >= 6 && (
         (nextPlanned && nextPlanned - lap <= c.scWindow) ||
         (!nextPlanned && c.tyreAge > life * 0.6 && lapsLeft > 8)
       );
+
+      // Changing weather: switch tyres by the car's wet call (players) or temperament (AI)
+      c.weatherTyre = weather
+        ? weatherPitDecision({ compound: c.compound, w, wNext, peak, call: c.wetCall, threshold: c.stratPlan ? null : c.wetThreshold, lapsLeft })
+        : null;
+      if (weather) c.wantWet = isWetTyre(c.compound) ? c.weatherTyre !== 'dry' : Boolean(c.weatherTyre);
+
+      // A car on a confirmed plan: its strategy decides the stop around the planned window
+      let stratPit = false;
+      c.pitReplace = false;
+      c.pitReason = null;
+      if (c.stratPlan && !options.sprint) {
+        planned = false;
+        scOpportunity = false;
+        const holdForWeather = weather && !isWetTyre(c.compound) && w >= 0.2;
+        if (!c.weatherTyre && !holdForWeather && !isWetTyre(c.compound) && lapsLeft > 2) {
+          const target = c.pitLaps[0] ?? null;
+          const win = windowFor(c.windows, target);
+          const wearFrac = c.tyreAge / life;
+          const nextComp = (condOk(c.plan[c.planIdx + 1], c) && c.plan[c.planIdx + 1]) || chooseNextCompound(c.profile, lapsLeft, c.usedCompounds, { lap, totalLaps: laps });
+          const usedDry = new Set(c.usedCompounds.filter((x) => DRY_COMPOUNDS.includes(x)));
+          const needsCompound = !isWet && !c.usedCompounds.some(isWetTyre) && usedDry.size < 2;
+          if (sc || vsc) {
+            const lossUnder = pitLossOf(c.profile) * (sc ? SC_PIT_FACTOR : VSC_PIT_FACTOR);
+            const placesLost = order.slice(i + 1).filter((b) => b.cum - c.cum < lossUnder + 0.5).length;
+            const d = scPitDecision({
+              policy: c.scPolicy, lap, lapsLeft, tyreAge: c.tyreAge, wearFrac, nextStop: target, window: win,
+              needsCompound, placesLost, freshCanFinish: tyreLife(c.profile, nextComp) * 1.1 >= lapsLeft,
+            });
+            if (d) { stratPit = true; c.pitReplace = d.replaces; c.pitReason = sc ? 'sc' : 'vsc'; }
+          } else if (target != null) {
+            const k = adjOrder.indexOf(c);
+            const ah = k > 0 ? adjOrder[k - 1] : null;
+            const bh = k < adjOrder.length - 1 ? adjOrder[k + 1] : null;
+            const pitted = (x) => x.lastPit?.lap === lap - 1;
+            const tOld = expectedLapTime(c.profile, { compound: c.compound, tyreAge: c.tyreAge + 1, lap, totalLaps: laps });
+            const tNew = expectedLapTime(c.profile, { compound: nextComp, tyreAge: 1, lap, totalLaps: laps });
+            const d = plannedPitDecision({
+              lap, target, window: win, wearFrac, lapsLeft,
+              undercutGain: Math.max(0, (tOld - tNew) * 2 - 0.4),
+              ahead: ah ? { gap: adjCum(c) - adjCum(ah), pittedLastLap: pitted(ah), sameStops: ah.stops - (pitted(ah) ? 1 : 0) === c.stops } : null,
+              behind: bh ? { gap: adjCum(bh) - adjCum(c), pittedLastLap: pitted(bh), sameStops: bh.stops - (pitted(bh) ? 1 : 0) === c.stops } : null,
+            });
+            if (d?.pit) { stratPit = true; c.pitReason = d.kind; }
+            else if (d?.extend) {
+              c.pitLaps[0] = lap + 1;
+              c.stratCalls.push({ lap, kind: 'overcut' });
+              events.push({ type: 'STRATEGY', driver: c.driver.name, team: c.team.name, lap, kind: 'overcut' });
+            }
+          }
+        }
+      }
+      if (c.weatherTyre) c.pitReason = 'weather';
       // AI cars: the race-intelligence models can bring a stop forward
       // (undercut, cover, safety car) or hold a planned one for an overcut.
       let mlPit = false;
-      if (useML && !c.isPlayer && !isWet && lapsLeft > 2 && (!options.mlTeams || options.mlTeams.has(c.team.name))) {
+      if (useML && !c.isPlayer && !isWet && !(weather && w > 0) && lapsLeft > 2 && (!options.mlTeams || options.mlTeams.has(c.team.name))) {
         const ahead = order[i - 1] || null;
         const behind = order[i + 1] || null;
         const lifeOf = (x) => tyreLife(x.profile, x.compound);
@@ -427,17 +649,45 @@ export class QuickRaceSim {
           c.mlCalls.push({ lap, kind: "overcut" });
         }
       }
+      // Changing weather: no routine stop for a tyre type the car is about to
+      // leave (worn inters a few laps before slicks, or the reverse), unless the
+      // tyre is gone
+      if (weather && !c.weatherTyre && c.tyreAge < life * 1.6) {
+        const soon = wetnessAt(weather, lap + 3);
+        const leavingWet = isWetTyre(c.compound) && weather.change.kind === 'drying' && soon <= CROSSOVER_WETNESS + 0.08;
+        const leavingDry = !isWetTyre(c.compound) && weather.change.kind === 'rain' && soon >= CROSSOVER_WETNESS - 0.08;
+        if (leavingWet || leavingDry) { planned = false; scOpportunity = false; mlPit = false; stratPit = false; if (!c.boxRequest) c.pitReason = null; }
+      }
+      const forcedNow = forced && !(weather && !c.weatherTyre && c.tyreAge < life * 1.6 && (
+        (isWetTyre(c.compound) && weather.change.kind === 'drying' && wetnessAt(weather, lap + 3) <= CROSSOVER_WETNESS + 0.08)
+        || (!isWetTyre(c.compound) && weather.change.kind === 'rain' && wetnessAt(weather, lap + 3) >= CROSSOVER_WETNESS - 0.08)));
       // The player's box call from the pit wall
       const boxCall = Boolean(c.isPlayer && c.boxRequest);
-      c.pitting = (planned || forced || scOpportunity || mlPit || boxCall) && lapsLeft > 1;
+      if (boxCall) c.pitReason = 'box';
+      else if (forcedNow && !c.pitReason) c.pitReason = 'worn';
+      c.pitting = (planned || forcedNow || scOpportunity || mlPit || boxCall || stratPit || Boolean(c.weatherTyre)) && lapsLeft > 1;
+      if (c.pitting && c.stratPlan && c.pitReason && c.pitReason !== 'box') {
+        c.stratCalls.push({ lap, kind: c.pitReason });
+        if (c.pitReason !== 'planned') events.push({ type: 'STRATEGY', driver: c.driver.name, team: c.team.name, lap, kind: c.pitReason });
+      }
 
-      let t = expectedLapTime(c.profile, { compound: c.compound, tyreAge: c.tyreAge, lap, totalLaps: laps }) + c.stratPace;
+      const lapState = { compound: c.compound, tyreAge: c.tyreAge, lap, totalLaps: laps };
+      let t = (weather ? mixedLapTime(c.profiles, w, lapState) : expectedLapTime(c.profile, lapState)) + c.stratPace;
+      if (c.fuelMode) t += fuelDelta(c.fuelMode, lap, laps, c.fuelDebt);
+      if (restartLap && c.tyreAge > life * 0.6) t += 0.4; // old tyres are slow to come back in after a neutralisation
+      // Team orders (push / manage / defend): neutral for every car without one
+      const ofx = lapEffects(this, c, order, i, { sc, vsc, wet: weather ? w >= 0.36 : isWet, life });
+      c.orderFx = ofx;
+      t += ofx.pace;
       c.expT = t; // underlying pace this lap, before noise — what decides a pass
       t += clamp(gaussian(rng) * c.profile.noiseSigma * c.varianceMult, -3 * c.profile.noiseSigma, 3 * c.profile.noiseSigma);
-      if (!sc && !vsc && rng() < c.profile.mistakeChance * c.mistakeMult) {
-        t += 0.6 + rng() * 1.9;
+      if (!sc && !vsc && rng() < c.profile.mistakeChance * c.mistakeMult * ofx.mistakes) {
+        const loss = 0.6 + rng() * 1.9;
+        t += loss;
         c.mistakes++;
+        if (c.isPlayer || i < 10) events.push({ type: 'MISTAKE', driver: c.driver.name, team: c.team.name, lap, loss: +loss.toFixed(1) });
       }
+      if (lap === 1 && c.incident) events.push({ type: 'INCIDENT', driver: c.driver.name, team: c.team.name, lap, loss: +c.incident.toFixed(1) });
       if (lap === 1) t += c.launch + c.incident + 1.5;
       if (sc) t = Math.max(t, c.profile.baseTime * 1.35);
       if (vsc) t *= 1.3;
@@ -450,7 +700,11 @@ export class QuickRaceSim {
       c.newCum = c.cum + t;
     });
 
+    // Swap order: the lead car lifts once every car's lap (and pit call) is known
+    if (this.orders.active) applySwapLift(this, order, { sc, vsc });
+
     // 2. Traffic: dirty air and overtakes (not under neutralisation)
+    expireSpells(cars, lap);
     if (!sc && !vsc) {
       for (let i = 1; i < order.length; i++) {
         const c = order[i];
@@ -466,7 +720,7 @@ export class QuickRaceSim {
           const a = order[j];
           if (a.pitting) continue;
           if (c.newCum >= a.newCum + 0.2) break;
-          const p = overtakeChance({
+          let p = overtakeChance({
             paceAdvantage: a.expT - c.expT,
             attackerRacecraft: attackSkill(c.profile),
             defenderRacecraft: defendSkill(a.profile),
@@ -474,11 +728,33 @@ export class QuickRaceSim {
             drs: lap > 2 && (c.startCum - a.startCum) < 1.0,
             tyreAgeDelta: a.tyreAge - c.tyreAge,
           });
+          // Risk tolerance on a confirmed plan: attack harder / defend harder
+          if (c.attackBonus || a.defendBonus) p = clamp(p + (c.attackBonus || 0) - (a.defendBonus || 0), 0.02, 0.95);
+          // Team orders: teammates holding station don't attack; a swap makes the lead car yield
+          const ord = passAdjust(this, c, a, p);
+          if (ord?.hold) {
+            c.newCum = Math.max(c.newCum, a.newCum + 0.3 + this.orders.rng() * 0.3);
+            break;
+          }
+          if (ord) p = ord.p;
           if (rng() < p) {
             if (c.newCum > a.newCum - 0.1) c.newCum = a.newCum - 0.1 - rng() * 0.2;
-            if (lap > 1) c.overtakes++;
+            if (ord) onPass(this, c, a, ord.swap);
+            if (ord?.swap) {
+              events.push({ type: 'OVERTAKE', driver: c.driver.name, team: c.team.name, victim: a.driver.name, victimTeam: a.team.name, lap, pos: j + 1, teamOrder: true });
+            } else if (lap > 1) {
+              c.overtakes++;
+              c.battle.passes++;
+              c.battle.passQuality += 1 - p; // a pass the model rated unlikely is worth more
+              c.battle.passOdds.push(Math.round(p * 100) / 100);
+              a.battle.lostOnTrack++;
+              if (a.battle.open[c.driver.name]) a.battle.open[c.driver.name].to = lap;
+              closeSpell(a, c.driver.name, false);
+              if (c.isPlayer || a.isPlayer || j < 10) events.push({ type: 'OVERTAKE', driver: c.driver.name, team: c.team.name, victim: a.driver.name, victimTeam: a.team.name, lap, pos: j + 1 });
+            }
           } else {
             c.newCum = a.newCum + 0.25 + rng() * 0.3;
+            if (lap > 1) recordDefence(a, c, lap, a.expT - c.expT, j + 1);
             break;
           }
         }
@@ -502,22 +778,35 @@ export class QuickRaceSim {
       c.lapTimes.push(c.t);
       c.cumulativeTimes.push(c.cum);
       c.sectorTimes.push(this.sectorModel.split(c.t, c.team, this.sectorRng));
-      c.tyreAge += c.wearRate || 1;
+      c.tyreAge += (c.wearRate || 1) * (c.orderFx?.wear ?? 1);
+      if (c.fuelDebt > 0 && (sc || vsc)) c.fuelDebt = Math.max(0, c.fuelDebt - (sc ? FUEL_SAVED_PER_SC_LAP : FUEL_SAVED_PER_VSC_LAP));
       if (c.pitting) {
         const from = c.compound;
         // This stop replaces the next planned one (even if we came in early)
-        if (c.pitLaps.length && c.pitLaps[0] <= lap + c.scWindow) c.pitLaps.shift();
+        if (c.pitLaps.length && (c.pitReplace || c.pitLaps[0] <= lap + c.scWindow)) c.pitLaps.shift();
         c.pitLaps = c.pitLaps.filter((l) => l > lap + 3);
         const requested = c.isPlayer && c.boxRequest ? c.boxRequest : null;
         const planned = c.plan[c.planIdx + 1];
-        const plannedOk = planned && (c.pitLaps.length > 0 || tyreLife(c.profile, planned) * 1.15 >= laps - lap);
-        const next = requested
+        const weatherNext = c.weatherTyre
+          ? (c.weatherTyre === 'dry' ? dryCompoundAfterRain(c.profiles?.dry || c.profile, planned, laps - lap, c.usedCompounds, lap, laps) : c.weatherTyre)
+          : null;
+        const plannedOk = planned && condOk(planned, c) && (c.pitLaps.length > 0 || lifeOf(c, planned) * 1.15 >= laps - lap);
+        const next = weatherNext
+          || requested
           || (plannedOk
             ? planned
-            : chooseNextCompound(c.profile, laps - lap, c.usedCompounds, { lap, totalLaps: laps }));
-        if (requested) {
+            : fitConditions(c, chooseNextCompound(c.profile, laps - lap, c.usedCompounds, { lap, totalLaps: laps }), laps - lap));
+        if (requested && !weatherNext) {
           c.plan = c.plan.slice(0, c.planIdx + 1).concat([requested], c.plan.slice(c.planIdx + 2));
           c.boxRequest = null;
+        } else if (next !== planned && (weatherNext || (planned && !condOk(planned, c)))) {
+          // A tyre the conditions forced: keep the rest of the plan for later
+          c.plan = c.plan.slice(0, c.planIdx + 1).concat([next], c.plan.slice(c.planIdx + 1));
+          if (requested) c.boxRequest = null;
+        }
+        if (weatherNext) {
+          c.pitLaps = [];
+          if (isWetTyre(next)) c.windows = null;
         }
         c.planIdx++;
         c.stints[c.stints.length - 1].endLap = lap;
@@ -527,13 +816,17 @@ export class QuickRaceSim {
         c.tyreAge = 0;
         c.stops++;
         // Stopped early (SC or forced) and the new set can't make the flag: plan another stop
-        if (c.pitLaps.length === 0 && tyreLife(c.profile, next) * 1.2 < laps - lap) {
-          c.pitLaps = [lap + Math.round(tyreLife(c.profile, next))];
+        if (c.pitLaps.length === 0 && lifeOf(c, next) * 1.2 < laps - lap) {
+          c.pitLaps = [lap + Math.round(lifeOf(c, next))];
         }
         if (sc || vsc) c.scStop = true;
-        c.lastPit = { lap, from, to: next, loss: c.pitLoss };
+        c.lastPit = { lap, from, to: next, loss: c.pitLoss, reason: c.pitReason || 'plan' };
+        c.weatherTyre = null;
       }
     });
+
+    // Team orders: swaps done or called off, retirements, pushing on dead tyres
+    reviewLap(this, { sc, vsc, lifeOf });
 
     // 5. Snapshot + pit events
     const posAfter = positionsOf(cars);
@@ -560,10 +853,12 @@ export class QuickRaceSim {
           oldPos: posBefore.get(c.driver.name),
           newPos: posAfter.get(c.driver.name),
           strategy: `${c.lastPit.from} → ${c.lastPit.to}${sc ? ' (SC)' : vsc ? ' (VSC)' : ''}`,
+          reason: c.lastPit.reason,
         });
       }
     });
     lapSnapshot.cars.sort((a, b) => a.pos - b.pos);
+    if (weather) lapSnapshot.wetness = Math.round(w * 100) / 100;
     snapshots.push(lapSnapshot);
   }
 
@@ -631,8 +926,11 @@ export class QuickRaceSim {
           secondPitLap: pits[1] ?? null,
           tyreCompound: c.compound,
           overtakes: c.overtakes,
+          battle: battleSummary(c),
           mistakes: c.mistakes,
           strategyCalls: c.mlCalls,
+          plannedStrategy: c.plannedSnapshot || null,
+          strategyDecisions: c.stratCalls || [],
           explanation,
         };
       });
@@ -653,6 +951,7 @@ export class QuickRaceSim {
         events,
         scLaps: this.scRange || [],
         vscLaps: this.vscRange || [],
+        ...(this.weather ? { weatherChange: { ...this.weather.change }, crossoverLap: this.crossoverLap } : {}),
         ...(this.commandLog.length ? { commands: this.commandLog } : {}),
       },
     };

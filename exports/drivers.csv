@@ -1,0 +1,45 @@
+rank,ovr,name,roleLabel,category,age,pace,quali,racecraft,tyre,wet,consistency,overtaking,defending,potentialCeiling,market,salary,signingFee,big4Avg
+1,97,Max Verstappen,Red Bull Race,F1,28,98,97,98,97,97,96,97.3,97.5,99,99,55,55,97
+2,95,Lando Norris,McLaren Race,F1,26,96,95,94,95,95,95,95.9,96.4,99,97,42,42,95
+3,95,Lewis Hamilton,Ferrari Race,F1,41,94,92,97,95,95,95,97.7,94.4,99,98,50,50,95
+4,93,Charles Leclerc,Ferrari Race,F1,29,95,98,91,92,93,89,92,89.8,99,96,46,46,93
+5,93,Fernando Alonso,Aston Martin Race,F1,44,91,88,97,93,92,92,96.9,95.1,99,93,34,34,92
+6,92,Oscar Piastri,McLaren Race,F1,25,93,92,92,92,92,91,94.4,91.8,99,94,34,34,92
+7,91,Carlos Sainz,Williams Race,F1,31,90,89,92,92,91,93,90.8,91.6,98,90,32,32,91
+8,91,George Russell,Mercedes Race,F1,28,92,94,89,90,90,88,91.2,90.9,99,91,36,36,91
+9,89,Sergio Perez,Cadillac Race,F1,36,87,84,92,89,88,88,92.9,92.4,94,82,24,24,88
+10,88,Valtteri Bottas,Cadillac Race,F1,36,88,91,86,88,89,89,87.9,86.8,95,83,20,20,89
+11,88,Alex Albon,Williams Race,F1,29,88,90,87,88,88,88,87.3,86.6,95,85,22,22,88
+12,88,Andrea Kimi Antonelli,Mercedes Race,F1,19,91,89,86,87,86,84,89.4,87.6,99,89,18,18,88
+13,87,Nico Hulkenberg,Audi Race,F1,38,87,90,85,87,88,88,85.5,87.9,94,80,18,18,88
+14,87,Pierre Gasly,Alpine Race,F1,29,88,87,87,87,87,86,88.7,88.2,95,84,21,21,87
+15,87,Liam Lawson,Racing Bulls Race,F1,23,87,85,88,87,86,86,88.5,88.9,94,80,14,14,87
+16,86,Esteban Ocon,Haas Race,F1,29,86,85,87,86,86,86,86.8,88.9,93,81,18,18,86
+17,86,Rafael Camara,F2 (Invicta),F2,20,85,84,86,86,86,88,85.1,87.2,92,80,9,13,86
+18,85,Daniel Ricciardo,Free Agent,FREE,36,84,84,88,85,85,84,87,88.4,91,76,12,14,85
+19,85,Oliver Bearman,Haas Race,F1,21,86,84,86,85,84,83,85.3,86.7,93,79,12,12,85
+20,85,Alex Dunne,F2 (Rodin),F2,20,86,85,89,84,84,78,86.2,84.9,93,71,7,11,85
+21,84,Colton Herta,F2 (Hitech),F2,25,90,92,83,83,83,75,83.4,81.7,98,88,12,20,85
+22,84,Yuki Tsunoda,Red Bull Reserve,F1,25,86,87,84,84,84,81,82.4,84.7,93,78,16,22,85
+23,84,Nikola Tsolov,F2 (Campos),F2,19,88,87,82,83,83,80,81.4,83.6,95,74,7,12,84
+24,84,Dino Beganovic,F2 (DAMS),F2,21,84,88,81,82,84,82,83.2,82.7,91,75,8,12,84
+25,83,Franco Colapinto,Alpine Race,F1,22,84,83,85,83,83,81,86.9,81.9,91,76,10,10,83
+26,83,Ritomo Miyata,F2 (Hitech),F2,25,82,81,83,84,83,86,82.8,83.8,89,68,6,9,83
+27,83,Isack Hadjar,Red Bull Race,F1,21,85,86,82,82,83,80,83.5,79.4,92,72,9,9,83
+28,83,Kevin Magnussen,Free Agent,FREE,33,82,81,85,83,82,81,82.9,85.4,89,70,10,12,82
+29,82,Zane Maloney,Cadillac Reserve,F2,22,81,79,84,83,82,83,84,83.8,88,69,7,10,82
+30,82,Zhou Guanyu,Free Agent,FREE,26,83,82,82,82,82,82,80.2,84.1,90,72,10,12,82
+31,82,Gabriele Mini,F2 (MP),F2,20,83,87,81,81,82,79,83.6,79.1,90,73,7,11,83
+32,82,Sebastian Montoya,F2 (Prema),F2,20,85,82,86,82,81,74,86.5,81.6,92,77,8,12,82
+33,82,Gabriel Bortoleto,Audi Race,F1,21,83,82,81,81,81,80,83.6,80.8,90,74,11,11,82
+34,81,Jack Doohan,Haas Reserve,F1,22,83,85,80,81,82,81,78.7,78.2,90,72,7,11,82
+35,81,Lance Stroll,Aston Martin Race,F1,27,81,80,83,81,81,79,81.8,82,88,70,16,16,81
+36,81,Theo Pourchaire,Audi Reserve,F1,22,82,83,80,80,81,79,81.2,79.8,89,71,8,12,81
+37,81,Jak Crawford,Aston Reserve,F2,21,80,81,82,80,81,79,83.6,79.9,87,70,7,10,81
+38,81,Antonio Giovinazzi,Ferrari Reserve,F1,32,81,82,79,80,80,80,80.9,81.4,88,68,8,8,81
+39,80,Mick Schumacher,Mercedes Reserve,F1,27,81,80,82,80,80,78,81.1,79.6,88,75,8,14,80
+40,80,Felipe Drugovich,Free Agent,FREE,25,80,79,80,80,79,79,78.6,81.2,87,66,7,9,80
+41,80,Nyck de Vries,Free Agent,FREE,30,80,81,79,79,80,79,80,77.6,87,67,7,9,80
+42,80,Arvid Lindblad,Racing Bulls Race,F1,18,82,81,79,79,79,76,79.8,79.7,89,68,8,8,80
+43,78,Leo Fornaroli,McLaren Reserve,F1,21,79,80,78,78,78,77,79,77.8,86,65,5,5,79
+44,78,Logan Sargeant,Free Agent,FREE,25,78,78,77,77,77,76,79.4,78.2,85,62,6,8,77

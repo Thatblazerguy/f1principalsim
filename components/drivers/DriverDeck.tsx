@@ -6,9 +6,11 @@ import { HUB, btn, btnClass, iconBtn, tyreDot } from '../HubLayout.tsx';
 import { AnimatedNumber } from '../ui/motion.tsx';
 import { useDialogFocus } from '../useDialogFocus.ts';
 import { getDriverHeadshotUrl, getDriverNumber } from '../../data/drivers.js';
-import { driverOverall, SALARY_DIVISOR, getRacesRemaining } from '../../utils/contractOfferModel.js';
+import { SALARY_DIVISOR, getRacesRemaining } from '../../utils/contractOfferModel.js';
 import { PROFILE_ATTRIBUTES, getDriverNationality } from '../../utils/driverProfileModel.js';
 import './drivers.css';
+import { ratingFor, FormPill, PotentialTag } from '../ratings/RatingPanel';
+import { baseOVR } from '../../game/driverRatings.js';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const surname = (n: string) => n.split(' ').pop() || n;
@@ -51,7 +53,7 @@ export function DriverLineup({ drivers, selected, onSelect }: { drivers: any[]; 
                 <strong>{surname(d.name)}</strong>
                 <em>{roleText(d)}{d.academyGraduate ? ' · Academy graduate' : ''}</em>
               </span>
-              <span className="dm-lineup-ovr">{driverOverall(d)}</span>
+              <span className="dm-lineup-ovr">{baseOVR(d)}</span>
               <span className="dm-lineup-dot" style={{ background: moraleTone(morale) }} title={`Morale ${morale}`} />
             </button>
           );
@@ -159,7 +161,8 @@ export function DriverHero({ driver, team, champPos, reduced }: { driver: any; t
   const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => setPhotoOk(true), [driver.name]);
   const num = getDriverNumber(driver);
-  const overall = driverOverall(driver);
+  const rating = ratingFor(driver);
+  const overall = rating?.base ?? 0;
   const morale = driver.morale ?? 75;
   const facts = [
     { k: 'Contract', v: seasons(driver.contractYearsRemaining) },
@@ -197,12 +200,19 @@ export function DriverHero({ driver, team, champPos, reduced }: { driver: any; t
               <span className="dm-muted">Age {driver.age ?? '–'}</span>
             </motion.div>
             <motion.div className="dm-ratings" {...rise(4)}>
-              <OverallRing overall={overall} potential={driver.potentialCeiling ?? null} />
+              <OverallRing overall={overall} potential={rating?.potential ?? null} />
               <div className="dm-pot">
                 <span className="dm-faint">Potential</span>
-                <strong>{driver.potentialCeiling ?? '–'}</strong>
-                <span className="dm-faint">{driver.potentialCeiling ? `${Math.max(0, driver.potentialCeiling - overall)} to grow` : ''}</span>
+                <strong>{rating ? <PotentialTag r={rating} /> : '–'}</strong>
+                <span className="dm-faint">{rating ? `${Math.max(0, rating.potential - overall)} to grow · ${rating.potentialChange >= 0 ? '+' : ''}${rating.potentialChange} vs original` : ''}</span>
               </div>
+              {rating && (
+                <div className="dm-pot">
+                  <span className="dm-faint">Effective · form</span>
+                  <strong>{rating.effective}</strong>
+                  <FormPill form={rating.form} />
+                </div>
+              )}
             </motion.div>
           </div>
 

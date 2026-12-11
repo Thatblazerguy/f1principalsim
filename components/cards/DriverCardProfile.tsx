@@ -4,18 +4,21 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Award, TrendingUp, X } from 'lucide-react';
 import { useDialogFocus } from '../useDialogFocus.ts';
 import { getDriverHeadshotUrl } from '../../data/drivers.js';
-import { DEV_ATTRIBUTES, attr, computeOVR } from '../../game/driverDevelopment.js';
-import { awardHistory, getActiveBoost } from '../../game/driverOfTheWeek.js';
+import { DEV_ATTRIBUTES, attr } from '../../game/driverDevelopment.js';
+import { baseOVR, toRating } from '../../game/driverRatings.js';
+import { RatingPanel } from '../ratings/RatingPanel';
+import { getActiveBoost } from '../../game/driverOfTheWeek.js';
+import { driverAwardList, awardDef, awardWhen } from '../../game/awards/index.js';
+import { SpecialCardsGallery } from '../awards/AwardsUI.tsx';
 import { getDriverSeasonSummary } from '../../utils/driverProfileModel.js';
 import { DriverCard, Flag } from './DriverCard.tsx';
-import { RARITY_INFO, cardModel, type CardDriver } from './driverCardModel.ts';
+import { RARITY_INFO, RARITY_SPOT, cardModel, type CardDriver } from './driverCardModel.ts';
 import { awardCardModel } from './DriverOfTheWeekReveal.tsx';
 import './cardBase.css';
 import './driverCards.css';
 import './dotw.css';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const RARITY_SPOT: Record<string, string> = { legendary: '#a99bff', elite: '#e2bd62', worldclass: '#b8c7dc', special: '#b79aff', standard: '#d7dbe0', dotw: '#c08cff' };
 const pos = (n: any) => (n == null ? 'DNF' : `P${n}`);
 
 /** Career numbers recorded in this save. */
@@ -28,7 +31,7 @@ function careerOf(state: any, name: string) {
     podiums: state.driverPodiums?.[name] || 0,
     best: state.bestFinishes?.[name] ?? (finishes.length ? Math.min(...finishes.map((d: any) => d.finishPos)) : null),
     seasons: new Set(races.map((r: any) => r.season)).size,
-    awards: awardHistory(state, { driver: name }).length,
+    awards: driverAwardList(state, name).length,
   };
 }
 
@@ -65,12 +68,12 @@ function ProfileDialog({ appState, driver, teamName, teamColor, onClose }: Props
 
   const m = cardModel(driver, { appState, teamName, teamColor, fee: null });
   const active = getActiveBoost(appState, driver.name);
-  const base = computeOVR(driver);
-  const season = getDriverSeasonSummary(appState, driver.name);
+  const base = baseOVR(driver);
+  const season = getDriverSeasonSummary(appState, driver.name) ?? { starts: 0, points: 0, wins: 0, podiums: 0, poles: 0, avgFinish: null, form: [] as any[] };
   const career = careerOf(appState, driver.name);
   const dev = (driver as any).dev;
-  const prog = (dev?.history || []).filter((h: any) => Number.isFinite(h.ovr)).slice(-16).map((h: any) => ({ label: h.kind === 'season' ? `S${h.season} end` : `S${h.season} R${h.round}`, ovr: h.ovr }));
-  const awards = awardHistory(appState, { driver: driver.name });
+  const prog = (dev?.history || []).filter((h: any) => Number.isFinite(h.ovr)).slice(-16).map((h: any) => ({ label: h.kind === 'season' ? `S${h.season} end` : `S${h.season} R${h.round}`, ovr: Math.round(toRating(h.ovr) * 10) / 10 }));
+  const boostName = active ? awardDef(active.type)?.name ?? 'Award' : '';
   const shown = inspect ? awardCardModel(appState, inspect).model : m;
 
   return (
@@ -128,20 +131,21 @@ function ProfileDialog({ appState, driver, teamName, teamColor, onClose }: Props
             {active ? (
               <div className="dotw-boost !mt-0 flex-1">
                 <TrendingUp size={16} />
-                <span><strong>+{active.amount} Driver of the Week</strong> · base {base}, bonus +{active.amount}, effective {base + active.amount}</span>
-                <em>{active.weekendsLeft} race weekend{active.weekendsLeft === 1 ? '' : 's'} remaining · from S{active.award.season} R{active.award.round} {active.award.raceName}</em>
+                <span><strong>+{active.amount} {boostName}</strong> · base {base}, bonus +{active.amount}, effective {base + active.amount}</span>
+                <em>{active.weekendsLeft} race weekend{active.weekendsLeft === 1 ? '' : 's'} remaining{active.award ? ` · from ${awardWhen(active.award)}` : ''} · the strongest active award boost counts, never the sum</em>
               </div>
             ) : (
-              <p className="flex-1 text-[12px] text-[var(--ct-faint)]">No temporary boosts or penalties active.</p>
+              <p className="flex-1 text-[12px] text-[var(--ct-faint)]">No award boost active.</p>
             )}
           </section>
+          <RatingPanel driver={driver} appState={appState} />
 
           {/* Attributes */}
           <section aria-labelledby="dcp-attrs">
             <h4 id="dcp-attrs" className="ct-eyebrow">Attributes{active ? ` · shown without the +${active.amount} weekend boost` : ''}</h4>
             <ul className="mt-3 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
               {DEV_ATTRIBUTES.map(a => {
-                const v = Math.round(attr(driver, a.key));
+                const v = Math.round(toRating(attr(driver, a.key)));
                 return (
                   <li key={a.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-[13px]">
                     <span className="text-[var(--ct-muted)]">{a.label}</span>
@@ -166,7 +170,7 @@ function ProfileDialog({ appState, driver, teamName, teamColor, onClose }: Props
             <div>
               <h4 className="ct-eyebrow">Career in this save</h4>
               <dl className="mt-2 grid grid-cols-3 gap-2 text-[12px]">
-                {[['Starts', career.starts], ['Wins', career.wins], ['Podiums', career.podiums], ['Best', career.best ? `P${career.best}` : '–'], ['Seasons', career.seasons], ['DOTW', career.awards]].map(([k, v]) => (
+                {[['Starts', career.starts], ['Wins', career.wins], ['Podiums', career.podiums], ['Best', career.best ? `P${career.best}` : '–'], ['Seasons', career.seasons], ['Awards', career.awards]].map(([k, v]) => (
                   <div key={k as string} className="rounded border border-white/10 px-2 py-1.5"><dt className="text-[var(--ct-faint)]">{k}</dt><dd className="ct-num m-0 text-[15px] text-white">{v as any}</dd></div>
                 ))}
               </dl>
@@ -190,22 +194,10 @@ function ProfileDialog({ appState, driver, teamName, teamColor, onClose }: Props
             </div>
           </section>
 
-          {/* Awards */}
+          {/* Special cards: every edition the driver has earned */}
           <section aria-labelledby="dcp-awards">
-            <h4 id="dcp-awards" className="ct-eyebrow flex items-center gap-1.5"><Award size={12} /> Driver of the Week awards</h4>
-            {awards.length ? (
-              <ul className="mt-2 grid gap-1.5">
-                {awards.map((a: any) => (
-                  <li key={a.id}>
-                    <button type="button" onClick={() => setInspect(inspect?.id === a.id ? null : a)} aria-pressed={inspect?.id === a.id}
-                      className={`grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-3 rounded border px-3 py-2 text-left text-[12px] hover:border-[#c08cff]/60 ${inspect?.id === a.id ? 'border-[#c08cff]/70 bg-[#c08cff]/10' : 'border-white/10'}`}>
-                      <span className="truncate"><b className="font-normal text-white">S{a.season} R{a.round}</b> <span className="text-[var(--ct-muted)]">{a.raceName}</span></span>
-                      <span className="ct-num whitespace-nowrap text-[var(--ct-muted)]">P{a.gridPos} → P{a.finishPos} · exp. P{a.expectedPos} · {a.score.toFixed(1)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="mt-2 text-[12px] text-[var(--ct-faint)]">No awards yet.</p>}
+            <h4 id="dcp-awards" className="ct-eyebrow flex items-center gap-1.5"><Award size={12} /> Special cards and awards</h4>
+            <SpecialCardsGallery appState={appState} driverName={driver.name} inspectId={inspect?.id ?? null} onInspect={setInspect} />
           </section>
         </div>
       </motion.div>

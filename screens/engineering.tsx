@@ -500,13 +500,14 @@ function ComponentsTab({ s, onFlash }: any) {
       await syncGame();
     }
   };
+  // window.confirm() is silently blocked in the desktop webview, so confirm inline.
+  const [confirmFit, setConfirmFit] = useState<string | null>(null);
   const handleFit = async (compKey: string) => {
-    if (confirm(`Fit a new ${compKey}? Exceeding allocation incurs grid penalties.`)) {
-      const res = fitNewComponent(s, selectedDriver, compKey);
-      if (res?.ok) {
-        onFlash(`Fitted new ${res.newId} for ${selectedDriver}${res.penalty > 0 ? `. Penalty: +${res.penalty} grid places` : ''}`);
-        await syncGame();
-      }
+    setConfirmFit(null);
+    const res: any = fitNewComponent(s, selectedDriver, compKey);
+    if (res?.ok) {
+      onFlash(`Fitted new ${res.newId} for ${selectedDriver}${res.penalty > 0 ? `. Penalty: +${res.penalty} grid places` : ''}`);
+      await syncGame();
     }
   };
   const driverNotes = getEngineeringAdvisorNotes(s, selectedDriver);
@@ -565,9 +566,18 @@ function ComponentsTab({ s, onFlash }: any) {
                       <RefreshCw size={14} strokeWidth={1.5} /> Swap component
                     </button>
                   )}
-                  <button onClick={() => handleFit(key)} className={btnClass(pool.length >= catalog.allocation ? 'danger' : 'secondary')} style={btn(pool.length >= catalog.allocation ? 'danger' : 'secondary', 'sm', { flex: 1 })}>
-                    <Zap size={14} strokeWidth={1.5} /> Fit new
-                  </button>
+                  {confirmFit === key ? (
+                    <>
+                      <button onClick={() => handleFit(key)} className={btnClass('danger')} style={btn('danger', 'sm', { flex: 1 })}>
+                        {pool.length >= catalog.allocation ? 'Confirm (grid penalty)' : 'Confirm fit'}
+                      </button>
+                      <button onClick={() => setConfirmFit(null)} className={btnClass('secondary')} style={btn('secondary', 'sm')}>Cancel</button>
+                    </>
+                  ) : (
+                    <button onClick={() => setConfirmFit(key)} className={btnClass(pool.length >= catalog.allocation ? 'danger' : 'secondary')} style={btn(pool.length >= catalog.allocation ? 'danger' : 'secondary', 'sm', { flex: 1 })}>
+                      <Zap size={14} strokeWidth={1.5} /> Fit new
+                    </button>
+                  )}
                 </div>
               </div>
             );

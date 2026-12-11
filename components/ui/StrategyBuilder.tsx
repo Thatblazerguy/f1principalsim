@@ -617,8 +617,8 @@ export function StrategyBuilder({ appState, track, totalLaps, playerTeam, driver
           {blockedBy.length
             ? `${lastName(blockedBy[0].n)}: ${blockedBy[0].issue.text}`
             : allLocked
-              ? 'Both plans are locked for Race control and quick sim.'
-              : 'Locking saves both drivers’ plans for Race control and quick sim.'}
+              ? 'Both plans are locked and shared with the race strategy room.'
+              : 'Locking shares both drivers’ plans with the race strategy room.'}
         </p>
         <button type="button" className={btnClass('primary')} style={btn('primary', 'md')} onClick={doLock} disabled={blockedBy.length > 0 || allLocked} aria-disabled={blockedBy.length > 0 || allLocked}>
           <Lock size={16} strokeWidth={1.5} /> Lock in strategy

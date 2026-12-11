@@ -1,0 +1,81 @@
+rank,base_ovr,base_ovr_before,potential,name,f1_team,f1_role,category,linked_team,series,series_team,tie,age,country,pace,quali,racecraft,consistency,tyre,wet,market,salary,signing_fee,rating_status
+1,95,94,97,Max Verstappen,Red Bull Racing,Race,F1,Red Bull Racing,F1,,race,28,Netherlands,95,94,95,94,95,94,99,55,55,updated
+2,92,92,94,Lando Norris,McLaren,Race,F1,McLaren,F1,,race,26,United Kingdom,92,91,91,90,91,91,96,42,42,updated
+3,92,92,92,Lewis Hamilton,Ferrari,Race,F1,Ferrari,F1,,race,41,United Kingdom,91,89,94,92,92,92,97,50,50,updated
+4,91,86,99,Andrea Kimi Antonelli,Mercedes,Race,F1,Mercedes,F1,,race,19,Italy,92,91,89,89,90,89,97,18,18,updated
+5,90,90,90,Charles Leclerc,Ferrari,Race,F1,Ferrari,F1,,race,29,Monaco,91,94,89,87,89,89,95,46,46,updated
+6,90,90,90,Fernando Alonso,Aston Martin,Race,F1,Aston Martin,F1,,race,44,Spain,88,85,93,89,90,89,90,34,34,updated
+7,88,89,89,Carlos Sainz,Williams,Race,F1,Williams,F1,,race,31,Spain,88,87,89,89,89,89,88,32,32,updated
+8,88,89,90,George Russell,Mercedes,Race,F1,Mercedes,F1,,race,28,United Kingdom,89,90,87,87,88,88,90,36,36,updated
+9,88,89,90,Oscar Piastri,McLaren,Race,F1,McLaren,F1,,race,25,Australia,89,89,88,86,88,88,91,34,34,updated
+10,86,85,90,Liam Lawson,Racing Bulls,Race,F1,Racing Bulls,F1,,race,23,New Zealand,86,84,87,85,86,85,82,14,14,updated
+11,85,81,94,Isack Hadjar,Red Bull Racing,Race,F1,Red Bull Racing,F1,,race,21,France,87,88,84,83,85,85,84,9,9,updated
+12,85,85,85,Pierre Gasly,Alpine,Race,F1,Alpine,F1,,race,29,France,86,85,85,84,85,85,84,21,21,updated
+13,85,87,85,Sergio Perez,Cadillac,Race,F1,Cadillac,F1,,race,36,Mexico,84,81,88,85,86,85,79,24,24,updated
+14,85,86,85,Valtteri Bottas,Cadillac,Race,F1,Cadillac,F1,,race,36,Finland,85,88,83,86,85,86,80,20,20,updated
+15,84,86,84,Alex Albon,Williams,Race,F1,Williams,F1,,race,29,Thailand,85,86,84,84,84,85,82,22,22,updated
+16,84,85,84,Nico Hulkenberg,Audi,Race,F1,Audi,F1,,race,38,Germany,84,86,83,85,84,85,78,18,18,updated
+17,84,83,91,Oliver Bearman,Haas,Race,F1,Haas,F1,,race,21,United Kingdom,85,84,85,82,84,84,82,12,12,updated
+18,84,84,85,Pato O'Ward,,,FREE,McLaren,INDYCAR,Arrow McLaren,reserve,27,Mexico,84,83,86,82,84,84,82,10,17,new
+19,84,84,84,Sebastien Buemi,,,FREE,Haas,WEC,Toyota Racing #8,partner,38,Switzerland,81,80,85,87,84,84,72,5,10,new
+20,83,78,95,Arvid Lindblad,Racing Bulls,Race,F1,Racing Bulls,F1,,race,18,United Kingdom,85,84,83,80,83,82,74,8,8,updated
+21,83,83,83,Brendon Hartley,,,FREE,Haas,WEC,Toyota Racing #8,partner,37,New Zealand,81,80,84,85,83,83,70,5,10,new
+22,83,83,87,Christian Lundgaard,,,FREE,McLaren,INDYCAR,Arrow McLaren,works,25,Denmark,83,84,83,83,83,83,76,7,13,new
+23,83,83,83,Daniel Ricciardo,,,FREE,,,,,36,Australia,82,82,86,82,83,83,76,12,14,unchanged
+24,83,84,84,Esteban Ocon,Haas,Race,F1,Haas,F1,,race,29,France,82,81,84,82,83,82,77,18,18,updated
+25,83,83,85,Kyle Kirkwood,,,FREE,Cadillac,INDYCAR,Andretti Global,partner,28,United States,83,83,84,82,83,83,76,8,14,new
+26,83,83,83,Stoffel Vandoorne,,,FREE,Aston Martin,F1,Aston Martin (reserve),reserve,34,Belgium,82,83,82,83,82,83,72,6,11,new
+27,82,81,82,Alessandro Pier Guidi,,,FREE,Ferrari,WEC,Ferrari AF Corse #51,works,42,Italy,78,78,83,86,82,82,66,5,10,new
+28,82,82,83,Antonio Fuoco,,,FREE,Ferrari,WEC,Ferrari AF Corse #50,works,30,Italy,82,83,80,82,81,82,70,6,11,new
+29,82,81,88,Franco Colapinto,Alpine,Race,F1,Alpine,F1,,race,22,Argentina,82,81,82,80,81,81,76,10,10,updated
+30,82,80,90,Gabriel Bortoleto,Audi,Race,F1,Audi,F1,,race,21,Brazil,83,82,82,81,82,82,77,11,11,updated
+31,82,82,82,James Calado,,,FREE,Ferrari,WEC,Ferrari AF Corse #51,works,37,United Kingdom,79,78,82,85,82,82,66,5,10,new
+32,82,82,82,Kamui Kobayashi,,,FREE,Haas,WEC,Toyota Racing #7,partner,40,Japan,80,81,83,83,82,82,72,4,8,new
+33,82,82,82,Ryo Hirakawa,,,FREE,Haas,WEC,Toyota Racing #8,reserve,32,Japan,82,82,82,84,83,83,72,5,10,new
+34,82,82,82,Sebastien Bourdais,,,FREE,Cadillac,WEC,Cadillac Hertz Team Jota #38,works,47,France,78,78,85,86,83,83,66,4,8,new
+35,81,83,91,Alex Dunne,,,F2,Alpine,F2,Rodin,academy,20,Ireland,83,82,83,78,82,81,71,7,11,updated
+36,81,81,84,Ayumu Iwasa,,,FREE,Racing Bulls,F1,Racing Bulls (reserve),reserve,25,Japan,82,83,80,81,81,81,72,5,10,new
+37,81,81,81,Earl Bamber,,,FREE,Cadillac,WEC,Cadillac Hertz Team Jota #38,works,36,New Zealand,79,78,82,84,82,81,64,4,8,new
+38,81,81,84,Frederik Vesti,,,FREE,Mercedes,F1,Mercedes (reserve),reserve,24,Denmark,81,82,80,80,80,81,70,5,10,new
+39,81,81,81,Kevin Magnussen,,,FREE,,,,,33,Denmark,80,79,83,79,81,80,70,10,12,unchanged
+40,81,77,88,Leo Fornaroli,McLaren,Reserve,F1,McLaren,F1,McLaren (reserve),reserve,21,Italy,81,81,80,80,80,80,65,5,5,updated
+41,81,81,81,Marcus Ericsson,,,FREE,Cadillac,INDYCAR,Andretti Global,partner,36,Sweden,80,78,83,82,82,81,72,6,11,new
+42,81,81,82,Nicklas Nielsen,,,FREE,Ferrari,WEC,Ferrari AF Corse #50,works,29,Denmark,80,79,81,83,81,81,67,5,10,new
+43,81,80,83,Victor Martins,,,FREE,Williams,WEC,Alpine Endurance #36,reserve,25,France,81,82,80,79,80,80,70,4,8,new
+44,81,82,84,Yuki Tsunoda,Red Bull Racing,Reserve,F1,Red Bull Racing,F1,Red Bull (reserve),reserve,25,Japan,82,83,80,78,80,80,72,16,22,updated
+45,80,79,80,Alex Lynn,,,FREE,Cadillac,WEC,Cadillac Hertz Team Jota #12,works,33,United Kingdom,79,80,79,80,79,80,62,3,7,new
+46,80,79,80,Antonio Giovinazzi,Ferrari,Reserve,F1,Ferrari,WEC,Ferrari AF Corse #51,reserve,32,Italy,79,80,79,81,80,80,68,8,8,updated
+47,80,79,80,Harry Tincknell,,,FREE,Aston Martin,WEC,Aston Martin THOR #007,works,35,United Kingdom,78,77,80,83,80,80,60,3,7,new
+48,80,79,80,Jack Aitken,,,FREE,Cadillac,WEC,Cadillac Hertz Team Jota #38,works,31,United Kingdom,79,79,80,80,80,80,62,3,7,new
+49,80,79,86,Jack Doohan,Haas,Reserve,F1,Haas,F1,Haas (reserve),reserve,22,Australia,81,83,78,79,79,80,72,7,11,unchanged
+50,80,80,83,Luke Browning,,,FREE,Williams,F1,Williams (reserve),reserve,24,United Kingdom,80,81,79,79,79,80,68,4,8,new
+51,80,82,88,Nikola Tsolov,Racing Bulls,Reserve,F2,Racing Bulls,F2,Campos,academy,19,Bulgaria,82,81,79,77,79,79,74,7,12,updated
+52,80,78,80,Nyck de Vries,,,FREE,Haas,WEC,Toyota Racing #7,partner,30,Netherlands,79,79,80,80,80,80,67,7,9,updated
+53,80,80,85,Paul Aron,,,FREE,Alpine,F1,Alpine (reserve),reserve,22,Estonia,81,81,79,79,80,80,70,4,8,new
+54,80,84,86,Rafael Camara,Alpine,Reserve,F2,Ferrari,F2,Invicta,academy,20,Brazil,80,80,80,80,80,80,80,9,13,updated
+55,80,80,81,Zhou Guanyu,,,FREE,Cadillac,F1,Cadillac (reserve),reserve,26,China,81,80,80,80,80,80,72,10,12,unchanged
+56,79,79,79,Alex Riberas,,,FREE,Aston Martin,WEC,Aston Martin THOR #009,works,32,Spain,78,78,79,81,79,79,60,3,7,new
+57,79,78,81,Mick Schumacher,Mercedes,Reserve,F1,Mercedes,F1,,reserve,27,Germany,79,78,80,77,78,78,75,8,14,unchanged
+58,79,79,85,Theo Pourchaire,Audi,Reserve,F1,Audi,F1,,reserve,22,France,80,81,78,78,78,79,71,8,12,unchanged
+59,79,78,81,Tom Gamble,,,FREE,Aston Martin,WEC,Aston Martin THOR #007,works,25,United Kingdom,78,78,78,79,78,78,62,3,7,new
+60,78,78,82,Felipe Drugovich,,,FREE,,,,,25,Brazil,78,78,78,78,78,78,66,7,9,unchanged
+61,78,79,81,Lance Stroll,Aston Martin,Race,F1,Aston Martin,F1,,race,27,Canada,78,78,80,77,78,78,68,16,16,updated
+62,78,78,78,Ralph Boschung,,,FREE,Audi,F1,Audi (development),reserve,29,Switzerland,78,78,78,78,78,78,60,3,7,new
+63,77,80,86,Gabriele Mini,,,F2,Alpine,F2,MP Motorsport,academy,20,Italy,77,80,75,75,76,77,73,7,11,updated
+64,76,82,83,Dino Beganovic,,,F2,Ferrari,F2,DAMS,academy,21,Sweden,76,79,74,74,75,76,75,8,12,updated
+65,76,77,78,Logan Sargeant,,,FREE,,,,,25,United States,77,77,76,75,76,76,62,6,8,unchanged
+66,76,77,82,Nolan Siegel,,,FREE,McLaren,INDYCAR,Arrow McLaren,works,22,United States,78,78,77,75,77,77,64,4,8,new
+67,76,81,80,Ritomo Miyata,,,F2,Haas,F2,Hitech TGR,partner,25,Japan,75,74,76,79,77,76,68,6,9,unchanged
+68,75,82,79,Colton Herta,Williams,Reserve,F2,Cadillac,F2,Hitech,reserve,25,United States,79,80,75,69,74,75,88,12,20,updated
+69,75,75,81,Doriane Pin,,,FREE,Mercedes,F1,Mercedes (development),reserve,22,France,75,75,74,76,75,75,72,3,7,new
+70,75,79,84,Jak Crawford,Aston Martin,Reserve,F2,Aston Martin,F1,Aston Martin (reserve),reserve,21,United States,75,75,76,74,75,75,70,7,10,updated
+71,75,80,84,Sebastian Montoya,,,F2,,F2,Prema,,20,Colombia,78,75,79,68,75,74,77,8,12,unchanged
+72,75,80,82,Zane Maloney,Cadillac,Reserve,F2,Cadillac,F2,,reserve,22,Barbados,74,72,77,76,76,75,69,7,10,unchanged
+73,74,79,85,Freddie Slater,,,F2,Audi,F3,Trident,academy,18,United Kingdom,76,77,73,70,73,73,74,3,7,new
+74,74,79,82,Tuukka Taponen,,,F2,Ferrari,F3,MP Motorsport,academy,20,Finland,75,76,73,71,73,73,70,4,8,new
+75,73,79,75,Kush Maini,,,F2,Alpine,F2,ART,reserve,26,India,74,75,73,72,73,73,66,4,8,new
+76,72,78,79,Mari Boya,,,F2,Aston Martin,F2,Prema,academy,21,Spain,72,73,71,69,71,71,62,3,7,new
+77,71,76,79,Ernesto Rivera,,,F2,Red Bull Racing,F3,Campos,academy,20,Mexico,72,72,71,69,71,71,62,2,5,new
+78,70,75,78,Alessandro Giusti,,,F2,Williams,F3,MP Motorsport,academy,20,France,71,71,70,69,70,70,60,2,5,new
+79,70,75,81,Mattia Colnaghi,,,F2,Red Bull Racing,F3,MP Motorsport,academy,19,Italy,71,72,69,67,69,69,60,2,5,new
+80,70,74,77,Nicola Lacorte,,,F2,Alpine,F3,DAMS,academy,20,Italy,71,72,70,68,70,70,58,2,5,new

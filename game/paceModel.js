@@ -27,8 +27,8 @@
 import { computeCircuitSuitability } from "../utils/circuitSuitability.js";
 import { getCarSpecs } from "../utils/simTeam.js";
 import { getDriverPuPerformance } from "../utils/engineeringSystem.js";
-import { getDriverFormMultiplier } from "../utils/raceBalance.js";
 import { driverBoost } from "./driverOfTheWeek.js";
+import { simModifierUnits } from "./driverRatings.js";
 import { getCircuitIntel } from "./strategy/circuitIntel.js";
 
 // ─── Balance constants ───────────────────────────────────────────────────────
@@ -129,10 +129,11 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
   const carOvr = Number.isFinite(specs.ovr) ? specs.ovr : CAR_REFERENCE_OVR;
   const chassis = Number.isFinite(specs.chassis) ? specs.chassis : carOvr;
 
-  // Temporary Driver of the Week boost for this weekend (game/driverOfTheWeek.js).
-  // Added to every rated attribute, which lifts OVR by exactly that amount; the
-  // driver's stored attributes are never changed.
-  const formBoost = appState ? driverBoost(appState, driver?.name) : 0;
+  // Temporary modifier for this weekend: the driver's form (game/driverRatings.js)
+  // plus any Driver of the Week boost (game/driverOfTheWeek.js), converted to
+  // attribute units. Added to every rated attribute, which lifts OVR by exactly
+  // that amount (Effective OVR); stored attributes are never changed.
+  const formBoost = simModifierUnits(driver, appState ? driverBoost(appState, driver?.name) : 0);
   const pace = (driver?.pace ?? 85) + formBoost;
   const racecraftBase = driver?.racecraft ?? 85;
   const racecraft = racecraftBase + formBoost;
@@ -142,10 +143,11 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
   // Overtaking/defending refine racecraft in wheel-to-wheel fights (older saves: = racecraft)
   const overtaking = (Number.isFinite(driver?.overtaking) ? driver.overtaking : racecraftBase) + formBoost;
   const defending = (Number.isFinite(driver?.defending) ? driver.defending : racecraftBase) + formBoost;
-  // Confidence from the development system: a small form effect (±0.05s) and
-  // a nervy driver makes a few more mistakes.
+  // Confidence from the development system: a nervy driver makes a few more
+  // mistakes. Its old pace effect is now carried by form (formBoost) so recent
+  // results are not counted twice.
   const confidence = Number.isFinite(driver?.dev?.confidence) ? clamp(driver.dev.confidence, 0, 100) : 60;
-  const confidenceDelta = -(confidence - 60) * 0.0015;
+  const confidenceDelta = 0;
   const confidenceMistakeMult = clamp(1 + (60 - confidence) * 0.004, 0.85, 1.15);
 
   // Raw pace. In the rain the car matters less and the driver more.
@@ -165,11 +167,9 @@ export function buildPaceProfile({ team, driver, track, isWet = false, weekendCo
   let narrative = null;
   if (wc) {
     weekendDelta += -((wc.setupQualityScore ?? 0.5) - 0.5) * 0.30;
-    weekendDelta += ((wc.formMult ?? 1) - 1) * 1.5;
+    // Recent results reach the pace through formBoost (driverRatings), not wc.formMult
     weekendDelta += ((wc.outlierMult ?? 1) - 1) * (track?.baseTime ?? 95) * 0.5;
     narrative = wc.narrativeEvent?.label ?? null;
-  } else if (appState?.raceHistory) {
-    weekendDelta += (getDriverFormMultiplier(driver?.name, appState.raceHistory) - 1) * 1.5;
   }
   let puDelta = 0;
   if (appState) {

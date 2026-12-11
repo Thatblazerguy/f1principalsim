@@ -1,0 +1,117 @@
+/*
+ * Award card editions (game/awards). Each is a palette over the shared card
+ * layers in driverCards.css (.dc-wrap[data-rarity]); In-Form (dotw) lives
+ * there already. Weekly and monthly editions read as temporary in-form cards;
+ * the season editions get their own identity, World Champion the richest.
+ */
+
+/* Banner: shared shape, colour per edition */
+.dc-ed-banner { --dc-banner: #f7d774; }
+.dc-ed-banner span { color: var(--dc-banner); text-shadow: 0 0 8px color-mix(in srgb, var(--dc-banner) 55%, transparent); }
+.dc-ed-banner { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--dc-banner) 24%, transparent), transparent); }
+.dc-ed-banner.is-ydotw { --dc-banner: #7dfadb; }
+.dc-ed-banner.is-dotm { --dc-banner: #ffb48a; }
+.dc-ed-banner.is-doty { --dc-banner: #cfe2ff; }
+.dc-ed-banner.is-futurestar { --dc-banner: #ffd1f4; }
+.dc-ed-banner.is-champion { --dc-banner: #ffe08a; top: 1.4%; }
+.dc-ed-crown { width: max(10px, 5cqw); height: max(10px, 5cqw); color: #ffe08a; filter: drop-shadow(0 0 6px rgba(255, 214, 102, 0.8)); margin-bottom: -0.4cqw; }
+
+/* ── Young Talent In-Form: teal and mint, a lighter in-form finish ─────── */
+.dc-wrap[data-rarity='ydotw'] {
+  --dc-metal: conic-gradient(from calc(var(--mx) * 2.4deg + 120deg) at 50% 50%, #7dfadb, #1fb5a0, #e8fff8, #0d6e74, #59e6c3, #b7fff0, #7dfadb);
+  --dc-face: radial-gradient(110% 70% at 30% 0%, #0f5a5c 0%, #08302f 44%, #031414 100%);
+  --dc-ink: #e9fffa;
+  --dc-ink-soft: rgba(206, 255, 242, 0.7);
+  --dc-rule: rgba(125, 250, 219, 0.34);
+  --dc-glow: #4fe3c1;
+  --dc-pattern: radial-gradient(circle at 80% 12%, rgba(125, 250, 219, 0.14), transparent 40%), repeating-linear-gradient(60deg, rgba(125, 250, 219, 0.07) 0 1px, transparent 1px 7px);
+}
+.dc-wrap[data-rarity='ydotw'] .dc-foil { opacity: 0.14; }
+.dc-wrap[data-rarity='ydotw'] .dc-shadow { background: rgba(5, 80, 70, 0.9); }
+
+/* ── Monthly Performer: copper and crimson ─────────────────────────────── */
+.dc-wrap[data-rarity='dotm'] {
+  --dc-metal: conic-gradient(from calc(var(--mx) * 2.4deg + 30deg) at 50% 50%, #ffb48a, #b4532c, #ffe1cc, #7a1f24, #e8875a, #ffd2b0, #ffb48a);
+  --dc-face: radial-gradient(110% 70% at 30% 0%, #6a2324 0%, #34100f 44%, #140505 100%);
+  --dc-ink: #fff0e6;
+  --dc-ink-soft: rgba(255, 222, 200, 0.7);
+  --dc-rule: rgba(255, 180, 138, 0.36);
+  --dc-glow: #e8875a;
+  --dc-pattern: radial-gradient(circle at 20% 90%, rgba(255, 180, 138, 0.12), transparent 45%), repeating-linear-gradient(150deg, rgba(255, 180, 138, 0.07) 0 1px, transparent 1px 8px);
+}
+.dc-wrap[data-rarity='dotm'] .dc-foil { opacity: 0.14; }
+.dc-wrap[data-rarity='dotm'] .dc-shadow { background: rgba(100, 25, 15, 0.9); }
+
+/* ── Driver of the Year: royal blue and ice silver, a slow light sweep ─── */
+.dc-wrap[data-rarity='doty'] {
+  --dc-metal: linear-gradient(155deg, #ffffff 0%, #bcd4ff 16%, #1f3f8f 36%, #eef4ff 52%, #10224f 70%, #9fc0ff 86%, #ffffff 100%);
+  --dc-face: radial-gradient(120% 70% at 30% 0%, #1d3a86 0%, #0b1a45 46%, #030817 100%);
+  --dc-ink: #eef4ff;
+  --dc-ink-soft: rgba(214, 228, 255, 0.72);
+  --dc-rule: rgba(180, 206, 255, 0.34);
+  --dc-glow: #6fa8ff;
+  --dc-pattern: radial-gradient(1px 1px at 18% 22%, rgba(255, 255, 255, 0.6), transparent), radial-gradient(1px 1px at 72% 14%, rgba(255, 255, 255, 0.5), transparent), radial-gradient(1px 1px at 84% 40%, rgba(255, 255, 255, 0.4), transparent), repeating-linear-gradient(45deg, rgba(180, 206, 255, 0.05) 0 1px, transparent 1px 10px);
+}
+.dc-wrap[data-rarity='doty'] .dc-metal { background-size: 220% 220%; animation: dc-metal-drift 8s ease-in-out infinite alternate; }
+.dc-wrap[data-rarity='doty'] .dc-face::after {
+  content: ''; position: absolute; inset: -20%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 44%, rgba(200, 220, 255, 0.16) 50%, transparent 56%);
+  animation: dc-sweep 6.5s cubic-bezier(0.4, 0, 0.2, 1) infinite; mix-blend-mode: screen;
+}
+.dc-wrap[data-rarity='doty'] .dc-shadow { background: rgba(10, 30, 90, 0.92); }
+
+/* ── Future Star: magenta, violet and cyan with a starfield ────────────── */
+.dc-wrap[data-rarity='futurestar'] {
+  --dc-metal: conic-gradient(from calc(var(--mx) * 3.6deg) at 50% 50%, #ff6fd8, #8a5bff, #5ce1ff, #ffe7fb, #c04dff, #ff9de6, #ff6fd8);
+  --dc-face: radial-gradient(110% 75% at 50% 0%, #5a1d86 0%, #2a0d4f 42%, #0a0320 100%);
+  --dc-ink: #fff0fc;
+  --dc-ink-soft: rgba(255, 220, 248, 0.72);
+  --dc-rule: rgba(255, 160, 236, 0.34);
+  --dc-glow: #ff6fd8;
+  --dc-pattern: radial-gradient(1.5px 1.5px at 14% 18%, #fff, transparent), radial-gradient(1px 1px at 30% 8%, rgba(255, 255, 255, 0.8), transparent), radial-gradient(1.5px 1.5px at 78% 22%, #ffd1f4, transparent), radial-gradient(1px 1px at 88% 48%, rgba(92, 225, 255, 0.9), transparent), radial-gradient(1px 1px at 8% 52%, rgba(255, 255, 255, 0.7), transparent), radial-gradient(80% 50% at 50% 100%, rgba(92, 225, 255, 0.12), transparent);
+}
+.dc-wrap[data-rarity='futurestar'] .dc-foil { opacity: 0.22; }
+.dc-wrap[data-rarity='futurestar'].is-hover .dc-foil { opacity: 0.4; }
+.dc-wrap[data-rarity='futurestar'] .dc-pattern { animation: dc-twinkle 4s ease-in-out infinite alternate; }
+.dc-wrap[data-rarity='futurestar'] .dc-shadow { background: rgba(110, 20, 140, 0.9); }
+@keyframes dc-twinkle { from { opacity: 0.7; } to { opacity: 1; } }
+
+/* ── World Champion: black and gold, holo sweep, the richest finish ────── */
+.dc-wrap[data-rarity='champion'] {
+  --dc-metal: linear-gradient(155deg, #fff8d6 0%, #f5c84c 14%, #8a5a0e 30%, #fff1b8 46%, #b07a12 60%, #ffe08a 74%, #6b4308 88%, #fff8d6 100%);
+  --dc-face: radial-gradient(120% 70% at 50% 0%, #3d2d0a 0%, #161004 44%, #000 100%);
+  --dc-ink: #fff3c4;
+  --dc-ink-soft: rgba(255, 236, 180, 0.74);
+  --dc-rule: rgba(245, 200, 76, 0.42);
+  --dc-glow: #f5c84c;
+  --dc-pattern: radial-gradient(60% 40% at 50% 0%, rgba(245, 200, 76, 0.22), transparent 70%), repeating-conic-gradient(from 0deg at 50% 0%, rgba(245, 200, 76, 0.07) 0deg 4deg, transparent 4deg 12deg);
+}
+.dc-wrap[data-rarity='champion'] .dc-metal { background-size: 240% 240%; animation: dc-metal-drift 5s ease-in-out infinite alternate; }
+.dc-wrap[data-rarity='champion'] .dc-foil {
+  opacity: 0.2;
+  background: conic-gradient(from calc(var(--mx) * 3.6deg) at 50% 40%, rgba(255, 120, 120, 0.5), rgba(255, 230, 120, 0.5), rgba(120, 255, 200, 0.5), rgba(120, 180, 255, 0.5), rgba(220, 140, 255, 0.5), rgba(255, 120, 120, 0.5));
+  mix-blend-mode: color-dodge;
+}
+.dc-wrap[data-rarity='champion'].is-hover .dc-foil { opacity: 0.38; }
+.dc-wrap[data-rarity='champion'] .dc-face::after {
+  content: ''; position: absolute; inset: -20%; pointer-events: none;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 240, 190, 0.28) 50%, transparent 60%);
+  animation: dc-sweep 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; mix-blend-mode: screen;
+}
+.dc-wrap[data-rarity='champion'] .dc-glow > span { animation: dc-champ-pulse 2.8s ease-in-out infinite; }
+.dc-wrap[data-rarity='champion'] .dc-shadow { background: rgba(120, 80, 0, 0.95); }
+.dc-wrap[data-rarity='champion'] .dc-ovr { color: #ffe08a; text-shadow: 0 0 12px rgba(245, 200, 76, 0.6); }
+@keyframes dc-champ-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+/* Legend swatches */
+.dc-legend--ydotw { background: conic-gradient(#7dfadb, #1fb5a0, #e8fff8, #0d6e74, #7dfadb); }
+.dc-legend--dotm { background: conic-gradient(#ffb48a, #b4532c, #ffe1cc, #7a1f24, #ffb48a); }
+.dc-legend--doty { background: linear-gradient(155deg, #ffffff, #1f3f8f 40%, #10224f 70%, #9fc0ff); }
+.dc-legend--futurestar { background: conic-gradient(#ff6fd8, #8a5bff, #5ce1ff, #ff6fd8); }
+.dc-legend--champion { background: linear-gradient(155deg, #fff8d6, #f5c84c 30%, #8a5a0e 60%, #ffe08a); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-wrap[data-rarity='doty'] .dc-metal, .dc-wrap[data-rarity='doty'] .dc-face::after,
+  .dc-wrap[data-rarity='champion'] .dc-metal, .dc-wrap[data-rarity='champion'] .dc-face::after,
+  .dc-wrap[data-rarity='champion'] .dc-glow > span, .dc-wrap[data-rarity='futurestar'] .dc-pattern { animation: none; }
+}

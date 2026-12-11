@@ -1,0 +1,118 @@
+/* Awards: special-card gallery, Driver of the Month pop-up, season ceremony. */
+
+/* ── Shared ────────────────────────────────────────────────────────────── */
+.aw-primary {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 16px; border-radius: 6px; cursor: pointer;
+  background: #ededed; color: #0b0b0d; border: 0;
+  font-family: 'Formula1-Bold', sans-serif; font-size: 12px; letter-spacing: 0.04em;
+  transition: transform 160ms var(--ct-ease, ease), background 160ms;
+}
+.aw-primary:hover { background: #fff; }
+.aw-primary:active { transform: scale(0.97); }
+.aw-primary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.aw-close {
+  position: absolute; right: 16px; top: 16px; z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.4); color: var(--ct-muted);
+}
+.aw-close:hover { color: #fff; }
+
+.aw-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.aw-figs > div { border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 4px; padding: 6px 8px; }
+.aw-figs dt { font-size: 10px; color: var(--ct-faint); text-transform: uppercase; letter-spacing: 0.1em; }
+.aw-figs dd { margin: 0; font-size: 16px; color: #fff; }
+
+.aw-breakdown-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 12px; color: var(--ct-muted); }
+.aw-breakdown-head b { color: #fff; font-size: 16px; font-weight: 400; }
+.aw-breakdown-head em { font-style: normal; color: var(--ct-faint); }
+.aw-breakdown ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.aw-breakdown li { display: grid; grid-template-columns: minmax(0, 170px) 1fr 54px; align-items: center; gap: 10px; font-size: 12px; color: var(--ct-muted); }
+.aw-breakdown li.is-zero { opacity: 0.5; }
+.aw-breakdown li > span:last-child { text-align: right; color: #fff; }
+.aw-breakdown li em { font-style: normal; color: var(--ct-faint); font-size: 10px; }
+.aw-bar { position: relative; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.aw-bar > span { position: absolute; inset: 0; transform-origin: left; border-radius: 2px; background: var(--aw-accent, var(--dc-spot, #c08cff)); }
+
+.aw-races { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.aw-races li { display: flex; justify-content: space-between; gap: 12px; color: var(--ct-muted); }
+.aw-races li .ct-num { color: #fff; white-space: nowrap; }
+
+/* ── Gallery ───────────────────────────────────────────────────────────── */
+.aw-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.aw-tile {
+  display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 8px 8px 10px; cursor: pointer; text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; background: rgba(255, 255, 255, 0.02);
+  transition: border-color 160ms, background 160ms;
+}
+.aw-tile:hover { border-color: rgba(255, 255, 255, 0.22); }
+.aw-tile.is-on { border-color: var(--dc-spot, #c08cff); background: rgba(255, 255, 255, 0.05); }
+.aw-tile:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.aw-tile-card { display: block; width: 100%; max-width: 160px; margin: 0 auto; pointer-events: none; }
+.aw-tile-meta { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--ct-muted); }
+.aw-tile-meta b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: #fff; font-size: 12px; }
+.aw-reward { color: var(--ct-faint); }
+.aw-live, .aw-feat { align-self: flex-start; margin-top: 3px; font-style: normal; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; }
+.aw-live { background: rgba(94, 224, 166, 0.14); color: #5ee0a6; }
+.aw-feat { background: rgba(245, 200, 76, 0.14); color: #f5c84c; }
+
+/* ── Ceremony ──────────────────────────────────────────────────────────── */
+.aw-ceremony {
+  position: relative; overflow: hidden; margin-bottom: 24px; padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(60, 40, 10, 0.4), transparent 60%), #0c0c0e;
+}
+.aw-ceremony-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.aw-ceremony-head .ct-eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.aw-ceremony-head ol { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 11px; }
+.aw-ceremony-head li { padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.1); color: var(--ct-faint); }
+.aw-ceremony-head li.is-on { color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.aw-ceremony-head li.is-done { color: var(--ct-muted); }
+.aw-skip { position: absolute; right: 24px; bottom: 16px; background: none; border: 0; color: var(--ct-faint); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.aw-skip:hover { color: #fff; }
+
+.aw-step { position: relative; display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 36px; align-items: start; padding-bottom: 24px; }
+.aw-step-card { width: 100%; max-width: 260px; margin: 0 auto; position: relative; z-index: 1; }
+.aw-step-card.is-big { max-width: 290px; filter: drop-shadow(0 0 40px rgba(245, 200, 76, 0.35)); }
+.aw-back {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  clip-path: polygon(9% 0, 36% 0, 40% 2.4%, 60% 2.4%, 64% 0, 91% 0, 100% 6%, 100% 87%, 50% 100%, 0 87%, 0 6%);
+  background: radial-gradient(80% 60% at 50% 40%, color-mix(in srgb, var(--aw-accent) 35%, transparent), #0b0b0d 70%);
+  color: var(--aw-accent);
+}
+.aw-back b { font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: 13px; letter-spacing: 0.1em; }
+.aw-step-info { display: flex; flex-direction: column; gap: 12px; min-width: 0; position: relative; z-index: 1; }
+.aw-step-title { font-size: clamp(22px, 2.6vw, 34px); text-transform: uppercase; line-height: 1; margin: 0; }
+.aw-step-title.is-big { font-size: clamp(26px, 3.4vw, 46px); background: linear-gradient(90deg, #fff3c4, #f5c84c, #fff3c4); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.aw-step-name { font-size: 16px; color: #fff; margin: 0; }
+.aw-step-name span { color: var(--ct-muted); }
+.aw-badge {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 3px;
+  font-family: 'Formula1-Bold', sans-serif; font-size: 10px; letter-spacing: 0.14em;
+  color: #0b0b0d; background: var(--aw-accent);
+}
+.aw-why { margin: 0; padding-left: 16px; font-size: 13px; color: var(--ct-muted); display: grid; gap: 3px; }
+.aw-rewards ul { display: grid; gap: 4px; margin: 6px 0 4px; padding: 0; list-style: none; font-size: 13px; color: #fff; }
+.aw-rewards li { display: flex; align-items: center; gap: 6px; }
+.aw-rewards li svg { color: var(--aw-accent); }
+.aw-rewards em { font-style: normal; font-size: 11px; color: var(--ct-faint); }
+.aw-rays {
+  position: absolute; left: 140px; top: 200px; width: 900px; height: 900px; margin: -450px 0 0 -450px; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(245, 200, 76, 0.09) 0deg 6deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(circle, #000 0%, transparent 60%);
+  animation: aw-spin 50s linear infinite;
+}
+@keyframes aw-spin { to { transform: rotate(360deg); } }
+
+.aw-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 18px; padding-bottom: 8px; }
+.aw-summary-item { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; background: none; border: 0; cursor: pointer; color: var(--ct-muted); font-size: 12px; }
+.aw-summary-item b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: #fff; font-size: 13px; margin-top: 6px; }
+.aw-summary-item .aw-tile-card { max-width: 190px; }
+.aw-summary-actions { grid-column: 1 / -1; display: flex; justify-content: center; }
+
+@media (max-width: 720px) {
+  .aw-step { grid-template-columns: 1fr; }
+  .aw-breakdown li { grid-template-columns: minmax(0, 1fr) 70px 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .aw-rays { animation: none; } }

@@ -9,6 +9,15 @@
   font-family: 'Formula1-Regular', sans-serif; font-size: 13px; color: var(--hub-t1);
   padding-bottom: 32px;
 }
+/* Tyre roundels (used across the weekend screens) */
+.rc-tyre { display: inline-flex; align-items: center; gap: 4px; }
+.rc-tyre em { font-family: 'Formula1-Bold', sans-serif; font-size: 10px; color: var(--hub-t3); font-variant-numeric: tabular-nums; min-width: 12px; font-style: normal; }
+.rc-tyre-dot { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ty, var(--hub-t3)); box-sizing: border-box; font-family: 'Formula1-Bold', sans-serif; font-style: normal; font-size: 8px; line-height: 1; color: var(--ty, var(--hub-t3)); flex-shrink: 0; }
+/* Shared helpers that used to live in the old live-race stylesheet (kept global for the screens that use them) */
+.is-soft { --ty: var(--ty-soft, #e5484d); } .is-medium { --ty: var(--ty-medium, #e8c547); } .is-hard { --ty: var(--ty-hard, #ededed); } .is-inter { --ty: var(--ty-inter, #4cc38a); } .is-wet { --ty: var(--ty-wet, #4a8fe0); }
+.is-up { color: var(--hub-pos) !important; } .is-down { color: var(--hub-neg) !important; }
+.is-purple { color: var(--ses-purple, #b36bff) !important; } .is-green { color: var(--hub-pos) !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 html[data-theme="light"] .ses-root { --ty-soft: #d6363c; --ty-medium: #c49a12; --ty-hard: #8e8e94; --ty-inter: #1f9e63; --ty-wet: #2f74c9; --ses-purple: #8b3fd9; --ses-green: #1f9e63; --ses-yellow: #b38a0f; }
 .ses-root button { font: inherit; }
 .ses-root :where(button) { padding: 0; }
@@ -412,3 +421,41 @@ html[data-theme="light"] .ses-root { --ty-soft: #d6363c; --ty-medium: #c49a12; -
   .ses-progress > i, .ses-meter > i, .ses-balance-dot, .ses-secbar i { transition: none; }
   .ses-flag.is-sc::before, .ses-flag.is-vsc::before { animation: none; }
 }
+
+/* Race wall: engineer + feed share the row under the tower and circuit */
+.ses-wall > .ses-col:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 1100px) { .ses-wall > .ses-col:last-child { grid-template-columns: minmax(0, 1fr); } }
+.ses-feed { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; }
+.ses-feed li { display: grid; grid-template-columns: 34px 14px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 6px 0; border-top: 1px solid var(--ses-line); font-size: 12px; line-height: 1.45; color: var(--hub-t2); }
+.ses-feed li:first-child { border-top: 0; }
+.ses-feed li svg { align-self: center; color: var(--hub-t3); }
+.ses-feed li.is-ours { color: var(--hub-t1); }
+.ses-feed li.is-ours .ses-feed-lap { color: var(--ses-red); }
+.ses-feed li.is-flag svg, .ses-feed li.is-warn svg { color: var(--hub-warn, #f5b942); }
+.ses-feed li.is-out svg { color: var(--hub-neg, #ff5a5f); }
+.ses-feed li.is-up svg { color: var(--hub-pos, #3ecf8e); }
+.ses-feed li.is-rain svg { color: var(--ses-inter, #39b54a); }
+.ses-feed-lap { font-family: 'Formula1-Bold', sans-serif; font-size: 11px; color: var(--hub-t3); font-variant-numeric: tabular-nums; }
+.ses-planline { color: var(--hub-t2); font-variant-numeric: tabular-nums; }
+
+/* ─── Team orders (TeamOrders.tsx) ─────────────────────────────────────── */
+.ses-orders { padding: 12px 14px; }
+.ses-orders .ses-panel-head { margin-bottom: 10px; }
+.ses-orders-team { margin-bottom: 8px; }
+.ses-orders-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--ses-line); flex-wrap: wrap; }
+.ses-orders-row.is-out { opacity: 0.55; }
+.ses-orders-who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ses-orders-who strong { font-family: 'Formula1-Bold', sans-serif; font-size: 12px; font-weight: 400; color: var(--hub-t1); }
+.ses-orders-who em { font-style: normal; font-size: 11px; color: var(--hub-t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ses-orders-radio { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
+.ses-orders-radio li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--ses-line); font-size: 12px; line-height: 1.45; color: var(--hub-t2); }
+.ses-orders-radio li b { font-weight: 400; color: var(--hub-t1); }
+.ses-orders-radio li.is-done b { color: var(--hub-pos); }
+.ses-orders-radio li.is-failed b { color: var(--hub-warn, #f5b942); }
+.ses-radio-toast-wrap { position: fixed; right: 20px; bottom: 88px; z-index: 40; pointer-events: none; }
+.ses-radio-toast { display: flex; align-items: center; gap: 8px; max-width: 360px; padding: 8px 6px 8px 12px; border-radius: 8px; background: var(--hub-raise); border: 1px solid var(--ses-line2); border-left: 3px solid var(--ses-red); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: 12px; line-height: 1.45; color: var(--hub-t2); pointer-events: auto; }
+.ses-radio-toast b { display: block; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 11px; color: var(--hub-t1); }
+.ses-radio-toast svg { flex-shrink: 0; color: var(--hub-t3); }
+.ses-radio-toast.is-done { border-left-color: var(--hub-pos); }
+.ses-radio-toast.is-failed { border-left-color: var(--hub-warn, #f5b942); }
+.ses-radio-toast .ses-textbtn { height: 24px; padding: 0 6px !important; }

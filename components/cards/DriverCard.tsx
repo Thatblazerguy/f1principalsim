@@ -1,10 +1,12 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
-import { Check, Maximize2 } from 'lucide-react';
+import { Check, Crown, Maximize2 } from 'lucide-react';
 import { RARITY_INFO, type CardModel } from './driverCardModel.ts';
 import { offlineFlag } from '../../data/offlineAssets.js';
 import './cardBase.css';
 import './driverCards.css';
+import './editions.css';
+import '../ratings/ratings.css';
 
 type DriverCardProps = {
   model: CardModel;
@@ -72,6 +74,16 @@ export function FitLine({ text, max, className, style, unit = 'cqw' }: { text: s
     return () => { live = false; };
   }, [text, max, unit]);
   return <span ref={ref} className={`${className} block w-full whitespace-nowrap`} style={{ ...style, fontSize: `${size.toFixed(2)}${unit}` }}>{text}</span>;
+}
+
+const BOOST_LABEL: Record<string, string> = { dotw: 'Driver of the Week', ydotw: 'Young Driver of the Week', dotm: 'Driver of the Month' };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Short "when" under the edition banner: S1 · R5, S1 · Jun, Season 1. */
+function editionSub(a: any) {
+  if (a.type === 'dotm') return `S${a.season} · ${MONTHS[Number(String(a.month || '').split('-')[1]) - 1] ?? ''}`;
+  if (a.round == null) return `Season ${a.season}`;
+  return `S${a.season} · R${a.round}`;
 }
 
 export function DriverCard({ model: m, headshot, selected = false, locked = false, seat, onSelect, onInspect, maxTilt = 9, badge, label }: DriverCardProps) {
@@ -144,21 +156,23 @@ export function DriverCard({ model: m, headshot, selected = false, locked = fals
 
         <span className="dc-content">
           {m.number && <span className="dc-ghost-num" aria-hidden>{m.number}</span>}
-          {m.rarity === 'dotw' && (
-            <span className="dc-dotw-banner">
-              <span>Driver of the week</span>
-              {m.award && <em>S{m.award.season} · R{m.award.round}</em>}
+          {m.edition && (
+            <span className={`dc-dotw-banner dc-ed-banner is-${m.edition.id}`}>
+              {m.edition.id === 'champion' && <Crown className="dc-ed-crown" aria-hidden />}
+              <span>{m.edition.award}</span>
+              {m.award && <em>{editionSub(m.award)}</em>}
             </span>
           )}
 
           {/* Left rail: rating, role, nationality, constructor, number */}
           <span className="absolute left-[9%] top-[8%] flex flex-col items-center gap-[0.9cqw] text-center">
             <span className="dc-ovr">{m.ovrText}</span>
-            {m.boost > 0 && (
-              <span className="dc-boost" title={`Base ${m.baseOvr} + ${m.boost} Driver of the Week boost`}>
-                <span className="dc-boost-base">{m.baseOvr}</span>+{m.boost}
+            {(m.boost > 0 || m.formMod !== 0) && (
+              <span className="dc-boost" title={`Base ${m.baseOvr}${m.formMod ? ` ${m.formMod > 0 ? '+' : ''}${m.formMod} ${m.form?.label ?? ''} form` : ''}${m.boost ? ` + ${m.boost} ${BOOST_LABEL[m.boostType ?? 'dotw'] ?? 'award'} boost` : ''} (temporary)`}>
+                <span className="dc-boost-base">{m.baseOvr}</span>{m.formMod + m.boost > 0 ? '+' : ''}{m.formMod + m.boost}
               </span>
             )}
+            {m.form && m.form.id !== 'neutral' && <span className={`dc-form rt-form is-${m.form.id}`}>{m.form.label}</span>}
             <span className="dc-role">{m.role}</span>
             <span className="my-[1.5cqw] block h-px w-[9cqw] bg-[var(--dc-rule)]" />
             {m.nationality && <Flag code={m.nationality.code} country={m.nationality.country} />}

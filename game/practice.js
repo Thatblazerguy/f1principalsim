@@ -1,5 +1,6 @@
 import { getTeamLapCredit, getTeamPerformanceBonus } from "../utils/simTeam.js";
 import { driverBoost } from "./driverOfTheWeek.js";
+import { simModifierUnits } from "./driverRatings.js";
 
 function getEnginePaceBoost(team) {
   const effects = team.engineProfile?.effects || {};
@@ -20,7 +21,7 @@ export function simulatePractice(teams, track, weekendContext, appState = null) 
         team: t,
         bestLap:
           (track.baseTime -
-          (d.pace + (appState ? driverBoost(appState, d.name) : 0) + getEnginePaceBoost(t)) * 0.032 -
+          (d.pace + simModifierUnits(d, appState ? driverBoost(appState, d.name) : 0) + getEnginePaceBoost(t)) * 0.032 -
           getTeamLapCredit(t, "practice", d.name) -
           getTeamPerformanceBonus(t) * 0.02) * (weekendContext?.drivers?.[d.name]?.finalModifier ?? 1.0) +
           practiceNoise(d) * 0.5,

@@ -35,7 +35,7 @@ function Panel({ id, code, title, icon: Icon, action, className = '', children, 
   );
 }
 
-// ─── A. Race control overview ────────────────────────────────────────────────
+// ─── A. Weekend status overview ────────────────────────────────────────────────
 function WeatherGlyph({ wet }: { wet: boolean }) {
   return (
     <span className={`wk-glyph ${wet ? 'is-wet' : 'is-dry'}`} aria-hidden="true">
@@ -45,7 +45,7 @@ function WeatherGlyph({ wet }: { wet: boolean }) {
   );
 }
 
-function RaceControl({ weather, session, daysUntilRace, raceWindowOpen, reduced }: any) {
+function WeekendStatus({ weather, session, daysUntilRace, raceWindowOpen, reduced }: any) {
   const w = weather || {};
   const tempPct = (t: number) => Math.max(0, Math.min(1, (t - 10) / 40));
   const tiles = [
@@ -391,8 +391,8 @@ export function OverviewBoard(props: any) {
   const comms = getCommsTimeline(s, { weekendProgress, setupRuns, raceDay, raceWindowOpen });
   return (
     <div className="wk-board">
-      <Panel id="rc" code="A" title="Race control" icon={Radio} className="wk-a" reduced={reduced}>
-        <RaceControl weather={raceWeekend?.weather} session={session} daysUntilRace={daysUntilRace} raceWindowOpen={raceWindowOpen} reduced={reduced} />
+      <Panel id="rc" code="A" title="Weekend status" icon={Radio} className="wk-a" reduced={reduced}>
+        <WeekendStatus weather={raceWeekend?.weather} session={session} daysUntilRace={daysUntilRace} raceWindowOpen={raceWindowOpen} reduced={reduced} />
       </Panel>
       <Panel id="champ" code="D" title="Championship" icon={Trophy} className="wk-d" delay={0.04} reduced={reduced}>
         <Championship s={s} drivers={drivers} standingsImpact={raceWeekend?.standingsImpact} />

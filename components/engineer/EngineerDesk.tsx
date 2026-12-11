@@ -9,8 +9,10 @@ import { teamColor } from '../../utils/championshipModel.js';
 import './engineer.css';
 
 /*
- * Race engineer workstation. One component, two contexts:
- *   live  inside Race Control, reading a running StrategyAssistant
+ * Race engineer workstation. Used on the race weekend screen in `pre` mode
+ * (circuit briefing, beat the competition, engineering, ask the engineer).
+ * The `live` mode reads a running StrategyAssistant; no screen uses it since
+ * the race runs in the quick sim.
  *   pre   on the race weekend screen, before the race (circuit briefing,
  *         beat the competition, engineering, ask the engineer)
  * Every number carries its basis (SIM / MODEL / EST / HIST) so the player can

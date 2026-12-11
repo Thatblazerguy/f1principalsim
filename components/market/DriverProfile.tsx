@@ -9,6 +9,7 @@ import { DriverCard } from '../cards/DriverCard.tsx';
 import { cardModel } from '../cards/driverCardModel.ts';
 import { getDriverNationality } from '../../utils/driverProfileModel.js';
 import { signProspect, signingFee, juniorSalary } from '../../game/academyEngine.js';
+import { RatingPanel, ratingFor, FormPill } from '../ratings/RatingPanel';
 import {
   findDriver, assessInterest, sellingStance, availabilityLabel, scoutView, scoutLevel, marketValue, expectedSalary,
   bonusExpectation, preferredYears, personalDemands, enquire, expressInterest, offerPersonalTerms, bidTransferFee,
@@ -111,6 +112,8 @@ export function DriverProfile({ state, name, onClose, onChanged, onCompare, shor
             <p className="mk-kicker">{own ? 'Your driver' : contracted ? `${l.team.name} · ${l.role === 'race' ? 'race driver' : 'reserve'}` : isF2 ? 'F2 prospect' : 'Free agent'}</p>
             <h3 id="mk-pro-title">{d.name}</h3>
             <p className="mk-muted">{nat ? <>{nat.flag} {nat.country} · </> : null}Age {d.age ?? '–'} · {d.roleLabel || d.category}</p>
+            {d.parentTeam && <p className="mk-muted">Tied to {d.parentTeam}: {d.affiliationNote}</p>}
+            {(() => { const r = ratingFor(d, state); return r ? <p className="mk-muted">Form <FormPill form={r.form} /> · Effective OVR {(own || sv.level >= 3) ? r.effective : 'scout to reveal'}</p> : null; })()}
           </div>
           <span className={`mk-status is-${av.tone}`}>{av.label}</span>
           <button type="button" className={btnClass('ghost')} style={iconBtn('md')} onClick={onClose} aria-label="Close profile"><X size={16} strokeWidth={1.5} /></button>
@@ -123,6 +126,8 @@ export function DriverProfile({ state, name, onClose, onChanged, onCompare, shor
           <div><span>{contracted || own ? 'Salary' : 'Asking salary'}</span><strong>{money(d.salary || 0)}</strong></div>
           <div><span>Contract</span><strong>{l.team ? `${d.contractYearsRemaining ?? '–'} season${d.contractYearsRemaining === 1 ? '' : 's'}` : 'None'}</strong></div>
         </div>
+
+        {(own || sv.level >= 3) && <RatingPanel driver={d} appState={state} />}
 
         {msg && <motion.p key={msg.text} className={`mk-msg is-${msg.tone}`} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} role="status">{msg.text}</motion.p>}
 

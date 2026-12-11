@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Flag, Zap, Play, Lock, ChevronRight, History } from 'lucide-react';
+import { Lock, History } from 'lucide-react';
 import { syncGame } from '../../lib/supabaseApi.js';
 import { skipSession } from '../../game/weekend/weekendState.js';
 import {
@@ -11,6 +11,7 @@ import { PracticeCenter } from './PracticeCenter.tsx';
 import { QualifyingCenter } from './QualifyingCenter.tsx';
 import { QuickRaceWall } from './QuickRaceWall.tsx';
 import { SessionResults } from './SessionResults.tsx';
+import { RaceStrategyRoom } from '../strategy/RaceStrategyRoom.tsx';
 import { Panel, carCode, fmtLap } from './kit.tsx';
 
 /*
@@ -19,15 +20,17 @@ import { Panel, carCode, fmtLap } from './kit.tsx';
  * results once it is complete. All game effects go through
  * game/weekend/sessionRunner.js; this file only routes and saves.
  *
- * The Grand Prix itself starts from the pre-race briefing in the weekend
- * screen (objective choice), so `onStartGrandPrix(mode)` opens that, and
- * `onGrandPrixFinish(sim)` hands a finished quick race back for the full
- * post-race processing (finance, development, history...).
+ * Before each race session (Sprint and Grand Prix) the Race Strategy Room
+ * opens: both cars' plans, then the start. The sprint starts here; the
+ * Grand Prix start goes through `onStartGrandPrix({ objective, strategy })`
+ * so the weekend screen records the objective, and `onGrandPrixFinish(sim)`
+ * hands the finished race back for the full post-race processing (points,
+ * finance, development, history...), exactly once.
  */
 
 const SAVE_EVERY_MS = 8000;
 
-export function SessionStage({ s, ctx, session, sessions, weather, onChanged, onStatus, onContinue, onShowResults, onStartGrandPrix, onOpenRaceControl, onGrandPrixFinish, raceControlLive }: any) {
+export function SessionStage({ s, ctx, session, sessions, weather, objectives, defaultObjective, onChanged, onStatus, onContinue, onShowResults, onStartGrandPrix, onGrandPrixFinish, onPlansSynced, onOpenSetup }: any) {
   const [busy, setBusy] = useState(false);
   const [, bump] = useState(0);
   const simRef = useRef<{ key: string; sim: any } | null>(null);
@@ -72,7 +75,7 @@ export function SessionStage({ s, ctx, session, sessions, weather, onChanged, on
         skipped={Boolean(rec?.skipped)}
         playerTeam={s.team?.name}
         onContinue={next ? onContinue : null}
-        continueLabel={next ? `Continue to ${next.label}` : undefined}
+        continueLabel={next ? (sessionDef(next.id)?.kind === 'race' || next.id === 'SPRINT' ? `Continue to the ${next.id === 'SPRINT' ? 'sprint' : 'race'} strategy room` : `Continue to ${next.label}`) : undefined}
       />
     );
   }
@@ -113,7 +116,7 @@ export function SessionStage({ s, ctx, session, sessions, weather, onChanged, on
         onConfirm={() => act(() => confirmQualiStage(s, ctx, session.id), (r: any) => {
           if (!r?.done) return '';
           const ours = r.grid.map((g: any, i: number) => ({ g, i })).filter(({ g }: any) => g.team?.isPlayerTeam).map(({ g, i }: any) => `${carCode(g.driver.name)} P${i + 1}`).join(', ');
-          return `${session.label} complete. ${session.id === 'SQ' ? 'Sprint' : 'Grand Prix'} grid set${ours ? `: ${ours}` : ''}. Pole: ${r.grid[0]?.driver.name} ${fmtLap(r.grid[0]?.lap)}.`;
+          return `${session.label} complete. ${session.id === 'SQ' ? 'Sprint' : 'Grand Prix'} grid set${ours ? `: ${ours}` : ''}. Pole: ${r.grid[0]?.driver.name} ${fmtLap(r.grid[0]?.lap)}. Next: the ${session.id === 'SQ' ? 'sprint' : 'race'} strategy room.`;
         }, (r: any) => Boolean(r?.done))}
       />
     );
@@ -123,19 +126,19 @@ export function SessionStage({ s, ctx, session, sessions, weather, onChanged, on
   const isSprint = session.id === 'SPRINT';
   const live = rec?.status === 'in_progress';
   if (!live) {
-    return <RaceIntro session={session} ctx={ctx} busy={busy}
-      onStart={isSprint
-        ? () => act(() => beginRace(s, ctx, 'SPRINT'), `Sprint: ${raceLapsFor(ctx, 'SPRINT')} laps from the Sprint Qualifying grid.`)
-        : onStartGrandPrix} />;
-  }
-  if (!isSprint && rec.mode === 'control') {
+    // Race Strategy Room: both cars' plans, then lights out
+    const grid = isSprint ? ctx.wp.sprintGrid : ctx.wp.grid;
+    if (!grid) return <Panel><p className="ses-empty"><Lock size={14} strokeWidth={1.6} />The grid isn't set yet.</p></Panel>;
     return (
-      <div className="ses-root">
-        <div className="ses-endcta">
-          <p>The Grand Prix is running in Race control.{raceControlLive ? '' : ' It resumes where you left it.'}</p>
-          <button type="button" className="ses-btn is-primary" onClick={onOpenRaceControl}><Flag size={15} strokeWidth={1.75} />Open Race control<ChevronRight size={15} strokeWidth={1.75} /></button>
-        </div>
-      </div>
+      <RaceStrategyRoom
+        key={session.id}
+        s={s} ctx={ctx} sessionId={session.id} weather={weather} busy={busy}
+        objectives={isSprint ? [] : objectives || []} defaultObjective={defaultObjective}
+        onPlansSynced={onPlansSynced} onOpenSetup={onOpenSetup}
+        onStart={isSprint
+          ? ({ strategy }: any) => act(() => beginRace(s, ctx, 'SPRINT', { strategy }), `Sprint: ${raceLapsFor(ctx, 'SPRINT')} laps from the Sprint Qualifying grid. Plans locked.`)
+          : async (pick: any) => { if (busy) return; setBusy(true); try { await onStartGrandPrix?.(pick); } finally { setBusy(false); } }}
+      />
     );
   }
 
@@ -165,41 +168,6 @@ export function SessionStage({ s, ctx, session, sessions, weather, onChanged, on
   };
 
   return <QuickRaceWall key={key} s={s} ctx={ctx} sessionId={session.id} sim={sim} weather={weather} onProgress={onProgress} onFinish={onFinish} busy={busy} />;
-}
-
-function RaceIntro({ session, ctx, busy, onStart }: any) {
-  const isSprint = session.id === 'SPRINT';
-  const grid = isSprint ? ctx.wp.sprintGrid : ctx.wp.grid;
-  const laps = raceLapsFor(ctx, session.id);
-  const ours = (grid || []).map((g: any, i: number) => ({ g, i })).filter(({ g }: any) => g.team?.isPlayerTeam);
-  return (
-    <div className="ses-root">
-      <div className="ses-hero">
-        <div>
-          <p className="ses-kicker"><span className={`ses-tag ${isSprint ? 'is-sprint' : 'is-race'}`}>{session.short}</span>{session.day} · {laps} laps</p>
-          <h2 className="ses-title">{session.label}</h2>
-          <p className="ses-sub">
-            {isSprint
-              ? 'A short race from the Sprint Qualifying grid with no mandatory pit stop. Points to the top eight.'
-              : 'From the Qualifying grid. Pick an objective in the briefing, then run it on the pit wall (quick race) or lap by lap in Race control.'}
-          </p>
-        </div>
-        <div className="ses-podium">
-          {ours.map(({ g, i }: any) => <div key={g.driver.name}><span>{carCode(g.driver.name)}</span><strong>P{i + 1}</strong><em>Grid</em></div>)}
-        </div>
-      </div>
-      <div className="ses-actions">
-        {isSprint ? (
-          <button type="button" className="ses-btn is-primary" disabled={busy || !grid} onClick={onStart}><Play size={15} strokeWidth={1.75} />Start sprint</button>
-        ) : (
-          <>
-            <button type="button" className="ses-btn is-primary" disabled={busy || !grid} onClick={() => onStart('quick_sim')}><Zap size={15} strokeWidth={1.75} />Quick race · pit wall</button>
-            <button type="button" className="ses-btn" disabled={busy || !grid} onClick={() => onStart('race_control')}><Flag size={15} strokeWidth={1.75} />Race control</button>
-          </>
-        )}
-      </div>
-    </div>
-  );
 }
 
 /** Results of the weekend just finished, kept after the round moves on (state.previousWeekend). */

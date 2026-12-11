@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Check, X } from 'lucide-react';
 import { useDialogFocus } from '../useDialogFocus.ts';
 import { DriverCard, Flag } from '../cards/DriverCard.tsx';
-import { RARITY_INFO, type CardModel } from '../cards/driverCardModel.ts';
+import { RARITY_INFO, RARITY_SPOT, type CardModel } from '../cards/driverCardModel.ts';
 
 type Props = {
   model: CardModel;
@@ -17,7 +17,6 @@ type Props = {
 };
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const RARITY_SPOT: Record<string, string> = { legendary: '#a99bff', elite: '#e2bd62', worldclass: '#b8c7dc', special: '#b79aff', standard: '#d7dbe0', dotw: '#c08cff' };
 
 /** Inspect a card up close: large artwork, every attribute, and the signing action. */
 export function DriverProfileModal({ model: m, headshot, selected, seat, seatsFull, remainingBudget, onToggle, onClose }: Props) {
@@ -79,7 +78,8 @@ export function DriverProfileModal({ model: m, headshot, selected, seat, seatsFu
           </h3>
 
           <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 text-[12px] sm:grid-cols-4">
-            <Meta label="Overall"><span className="ct-num text-[22px] leading-none">{m.ovr}</span></Meta>
+            <Meta label="Base OVR"><span className="ct-num text-[22px] leading-none">{m.baseOvr}</span></Meta>
+            {m.potential != null && <Meta label="Potential"><span className="ct-num text-[22px] leading-none">{m.potential}</span></Meta>}
             <Meta label="Nationality">
               <span className="flex items-center gap-2">
                 {m.nationality ? <><Flag code={m.nationality.code} country={m.nationality.country} width={22} />{m.nationality.country ?? m.nationality.code}</> : '—'}
@@ -116,7 +116,7 @@ export function DriverProfileModal({ model: m, headshot, selected, seat, seatsFu
               ))}
             </ul>
             <p className="mt-4 text-[10.5px] leading-relaxed text-[var(--ct-faint)]">
-              Experience comes from career race starts. Overall is the game's weighted rating across all eight driving attributes. Card rarity is visual only.
+              Experience comes from career race starts. Base OVR is the game's weighted rating across all eight driving attributes (95 is the maximum). Potential is the projected ceiling; it moves with results each season, and form adds a temporary boost or penalty during the season. Card rarity is visual only.
             </p>
           </div>
 

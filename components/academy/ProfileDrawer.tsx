@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Star, GitCompare, FileSearch, GraduationCap, Plane, ArrowUpCircle, Dumbbell, RefreshCw, LogOut, Flag } from 'lucide-react';
+import { X, Star, GitCompare, FileSearch, GraduationCap, Plane, ArrowUpCircle, Dumbbell, RefreshCw, LogOut, Flag, ArrowUp, ArrowDown, ArrowRight } from 'lucide-react';
 import { useDialogFocus } from '../useDialogFocus.ts';
 import {
   knownDriver, estimate, ovr, potential, scoutStatus, interestIn, difficultyOf, juniorValue, juniorSalary, signingFee, SERIES,
@@ -12,6 +12,8 @@ import { Badge, EstBar, Spark, Traj, Morale, money, nationalityText, EASE } from
 import { DriverCard } from '../cards/DriverCard.tsx';
 import { academyCardModel } from './academyCards.tsx';
 import { getDriverHeadshotUrl } from '../../data/drivers.js';
+import { potentialTrend } from '../../game/driverRatings.js';
+import '../ratings/ratings.css';
 
 /*
  * Driver profile drawer. What it shows depends on what the academy knows:
@@ -125,8 +127,9 @@ function Body({ state, d, onClose, act, onCompare, onScout, shortlisted, onShort
           <h3>Development potential<em><Traj d={d} /></em></h3>
           <div className="ac-two-mini">
             <div className="ac-ovpot"><span>Overall<b>{o.text}</b></span><EstBar est={o} /></div>
-            <div className="ac-ovpot"><span>Potential<b>{p.text}</b></span><EstBar est={p} tone="is-red" /></div>
+            <div className="ac-ovpot"><span>Potential<b>{p.text}{(mine || kn.k >= 60) && <PotTrend d={d} />}</b></span><EstBar est={p} tone="is-red" /></div>
           </div>
+          {(mine || kn.k >= 60) && lastReview(d) && <p className="ac-note" style={{ marginTop: 8 }}>Last season's review: potential {signed(lastReview(d).delta)}{lastReview(d).reasons?.length ? ` (${lastReview(d).reasons.join(', ').toLowerCase()})` : ''}.</p>}
           {(mine || kn.k >= 40) && <div style={{ marginTop: 12 }}><Spark history={d.ratingHistory} /></div>}
           {knownAttrs.length > 0 && (
             <div className="ac-two-mini" style={{ marginTop: 12 }}>
@@ -281,4 +284,15 @@ function CareerTimeline({ d }: { d: any }) {
       <ol className="ac-timeline">{t.map((e: any, i: number) => <li key={i}><span>Season {e.seasonYear}</span><div><strong>{e.event}</strong><em>{e.detail}</em></div></li>)}</ol>
     </section>
   );
+}
+
+const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
+const lastReview = (d: any) => { const log = d?.ratingState?.potentialLog || []; return log[log.length - 1] || null; };
+
+/** Arrow for the latest season's potential review: up, stable or down. */
+function PotTrend({ d }: { d: any }) {
+  const t = potentialTrend(d);
+  const Icon = t === 'up' ? ArrowUp : t === 'down' ? ArrowDown : ArrowRight;
+  const label = t === 'up' ? 'Potential rising' : t === 'down' ? 'Potential falling' : 'Potential stable';
+  return <span className={`rt-pot is-${t}`} style={{ marginLeft: 6 }} title={label} aria-label={label}><Icon size={12} strokeWidth={2} /></span>;
 }

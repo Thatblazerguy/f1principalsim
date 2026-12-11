@@ -107,7 +107,7 @@ export function raceIntel(sim, lap) {
     const greenLoss = pitLossOf(c.profile);
     const loss = greenLoss * (sc ? SC_PIT_FACTOR : vsc ? VSC_PIT_FACTOR : 1);
     const usedSet = new Set(c.usedCompounds.filter((x) => DRY_COMPOUNDS.includes(x)));
-    const needsCompound = !sim.options.sprint && !sim.isWet && usedSet.size < 2;
+    const needsCompound = !sim.options.sprint && !sim.isWet && usedSet.size < 2 && !c.usedCompounds.some((x) => x === "Intermediate" || x === "Wet");
     const next = c.boxRequest || c.plan[c.planIdx + 1] || chooseNextCompound(c.profile, Math.max(1, lapsLeft), c.usedCompounds, { lap, totalLaps: sim.laps });
     const gain = freshTyreGain(c, r.compound, r.tyreAge, next);
     const degNow = (tyreDegPenalty(c.profile, r.compound, r.tyreAge + 1) - tyreDegPenalty(c.profile, r.compound, r.tyreAge)) * (c.wearRate || 1);

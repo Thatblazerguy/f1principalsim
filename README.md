@@ -126,20 +126,16 @@ Play as the governing body: build the calendar, license circuits, set the rules 
 
 ## Features
 
-### Live pit wall (Race Control)
-Everything on this screen reads the live race engine (`game/LiveRaceEngine.js`); your commands go through the engine's own pit, pace, fuel and ERS calls.
+### Race strategy room and Grand Prix
+After qualifying the weekend moves to the **race strategy room** (`components/strategy/RaceStrategyRoom.tsx`, calculations in `game/strategy/raceStrategy.js`). For each driver you set:
 
-- **Circuit map** (`components/race/LiveCircuit.tsx`) — the real layout with every car in team colours, sector markers, DRS straight, corner numbers and pit lane. Hover for position, speed and tyres; click for telemetry; zoom, pan or focus a sector.
-- **Timing tower** (`components/race/RaceParts.tsx`) — interval or gap to leader, compound and age, stops, places gained or lost. Filter by our drivers, constructor or pit status.
-- **Pit wall** (`components/race/PitWall.tsx`)
-  - *Race:* position against projected finish, gaps ahead and behind with trend, tyre wear, fuel margin, ERS and engine temperature.
-  - *Driver instructions:* pace (Attack, Push, Balanced, Conserve, Defend), fuel mix (Rich, Standard, Lean) and ERS (Overtake, Deploy, Balanced, Harvest), each showing its effect.
-  - *Pit strategy:* stint timeline, predicted tyre life, pit window, recommended compound and rejoin estimate. Box this lap, stay out, or plan a stop for a later lap.
-  - *Radio:* driver and engineer messages.
-- **Battles** (`components/race/BattleBoard.tsx`) — cars within a second, with gap trend, DRS range and tyre age difference.
-- **Telemetry** (`components/race/TelemetryPanel.tsx`) — lap times, tyres, fuel, ERS and per-lap charts against the teammate.
-- **Playback** — pause, 1× to 16×, next event, next lap, skip to the flag. Space pauses; keys 1–5 set the speed.
-- **Broadcast mode** — a larger map and tower with banners for overtakes, fastest laps and retirements.
+- **Tyre plan:** starting compound, number of stops, compound per stint and planned pit laps, checked against the sets left after qualifying. Recommendations come from the pace model with an estimated race time, and the plans of the two drivers can be split.
+- **Pit windows:** earliest, optimal and latest lap for each stop. In the race the sim may undercut, overcut or cover a rival inside the window.
+- **Safety car policy:** pit if in the window, take any good opportunity, stay out, protect track position or prioritise fresh tyres.
+- **Race management:** pace, tyre management, fuel load and risk, each with an effect on lap time, wear, mistakes and reliability.
+- **Weather:** forecast with rain chance, timing and a crossover lap, and when to switch to intermediates.
+
+**Start Grand Prix** hands the confirmed strategies to the quick sim (`game/raceSimulator.js`), which runs both cars of every team with tyres, pit stops, safety cars, weather, overtakes, mistakes, DNFs and penalties. The pit wall shows timing, the circuit, the race engineer and a race feed; the results open with a race summary (podium, our drivers against their plans, points and championship movement).
 
 ### Strategy model, race engineer and setup network
 - **Pit-strategy model** (`game/strategy/`, `scripts/train-strategy-model.mjs`) predicts the finishing position for each pit option (box now, in 2/4/7/11 laps, or no stop) in about 55 µs per decision.
@@ -165,7 +161,7 @@ Everything on this screen reads the live race engine (`game/LiveRaceEngine.js`);
   - *Fallback:* optional Python service → bundled model (`data/raceIntelModel.js`) → the original rule-based AI. Switch it off per career with *AI strategy → Classic rules* in season setup.
   - *Evaluation* (`npm run eval:race-intel`, `npm run eval:race-intel:live`): paired races, half the AI teams on the models. Results are on par with the rule-based AI (quick sim +0.01 ± 0.02 places/car, live engine +0.07 ± 0.05), with no rule breaches. The gain is realism and explainability, not lap time.
 - **Race strategy generator** (`game/strategy/strategyGenerator.js`, *Setup and strategy → Strategy generator*) — before each race it builds 3–6 distinct strategies per driver (Aggressive, Balanced, Conservative, Alternative and extras), each with an expected finish distribution, points/podium chances, clean-air race time, pit-lane and tyre-wear time, pit windows, a risk score, safety-car sensitivity and a confidence rating, and explains each one from the numbers behind it. Every figure is tagged by where it comes from: *Historical* (real lap data at this circuit), *ML model* (degradation, undercut and results models) or *Simulation* (Monte Carlo races).
-  - *Circuit intelligence* (`strategy_ml/race_intel/circuit_stats.py` → `data/circuitStrategyStats.js`, `game/strategy/circuitIntel.js`): per-circuit stint lengths, degradation, pit-lane loss, stop counts and sequences, safety-car/VSC rates, weather and undercut success from the 2023–2024 lap data. These numbers are shrunk toward the all-circuit average by sample size and then calibrate the shared pace model (per-compound wear, pit loss) and the safety-car odds. The quick sim, Race control, the race engineer and the generator all use the same calibrated values. Madrid has no lap data, so it falls back to neutral values.
+  - *Circuit intelligence* (`strategy_ml/race_intel/circuit_stats.py` → `data/circuitStrategyStats.js`, `game/strategy/circuitIntel.js`): per-circuit stint lengths, degradation, pit-lane loss, stop counts and sequences, safety-car/VSC rates, weather and undercut success from the 2023–2024 lap data. These numbers are shrunk toward the all-circuit average by sample size and then calibrate the shared pace model (per-compound wear, pit loss) and the safety-car odds. The quick sim, the race strategy room, the race engineer and the generator all use the same calibrated values. Madrid has no lap data, so it falls back to neutral values.
   - *How it works:* candidate compound sequences (1–3 stops; intermediates and wets only in the wet) get pit laps optimised on the pace model for this car, driver, setup and weekend form, plus undercut/overcut, reverse-tyre, long-stint and safety-car-play variants. The best candidates each run in 48 seeded races that follow the quick sim's rules, with the real grid or simulated qualifying, rival strategies and reliability, safety cars and start incidents. Same inputs give the same result. The generator runs in a Web Worker (about 0.2–0.4 s per driver). Only plans the engines would run exactly as written are offered.
   - *Pick, edit, what-if:* *Use for …* loads a strategy into the editor. Drag stops or change compounds, and *What-if simulation* re-runs the edited plan on the same simulated races, compared with the recommended one. When rain is possible, *If it rains* holds a wet-tyre contingency plan that replaces the dry plan if the race starts wet.
   - *Post-race review* (`game/strategy/strategyReview.js`, `lib/strategyLog.js`): locking a plan stores its prediction. After the race the results page compares predicted with actual for finish, pit laps, stints, per-stint degradation, and where time was gained or lost (start, clean laps, pit laps, safety car). The running track record (bias, error, share inside the range) is shown with the generator. It is a measurement only, and no model is retrained automatically.
@@ -253,8 +249,8 @@ python -m race_intel.serve --port 8765   # optional live service; set VITE_RACE_
 ```
 f1manager/
 ├── assets/              # Fonts, logo, README screenshots
-├── components/          # Shared UI, hub layout, race control panels
-│   ├── race/            # Circuit map, timing tower, pit wall, battles, telemetry
+├── components/          # Shared UI, hub layout, session and strategy screens
+│   ├── strategy/        # Race strategy room, Grand Prix summary
 │   └── ui/              # Primitives, race report, briefing, objective cards
 ├── data/                # Calendar, drivers, teams, sponsors, track layouts
 ├── fia/                 # FIA mode: dashboard, regulations, circuits, decisions

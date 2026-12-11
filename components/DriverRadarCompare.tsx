@@ -5,7 +5,8 @@ import { drivers as MARKET_POOL, getDriverHeadshotUrl } from '../data/drivers.js
 import { HUB, btnClass, iconBtn } from './HubLayout.tsx';
 import { DriverToolsModal } from './DriverToolsModal.tsx';
 import { useTween } from './driverToolsMotion.ts';
-import { RADAR_AXES, driverOverall, getComparisonFacts, isDriverEmployed } from '../utils/contractOfferModel.js';
+import { RADAR_AXES, getComparisonFacts, isDriverEmployed } from '../utils/contractOfferModel.js';
+import { baseOVR, displayAttr } from '../game/driverRatings.js';
 
 type Group = 'mine' | 'market' | 'academy';
 type Entry = { id: string; group: Group; driver: any };
@@ -92,7 +93,7 @@ function DriverPicker({ label, entries, value, onChange }: { label: string; entr
         {value && <img className="drc-avatar" src={getDriverHeadshotUrl(value.driver)} alt="" loading="lazy" />}
         <span style={{ flex: 1, minWidth: 0 }}>
           <span className="drc-picker-name">{value ? value.driver.name : 'Choose a driver'}</span>
-          <span className="drc-picker-sub">{value ? `${GROUP_LABEL[value.group]} · ${driverOverall(value.driver)} overall` : label}</span>
+          <span className="drc-picker-sub">{value ? `${GROUP_LABEL[value.group]} · ${baseOVR(value.driver)} overall` : label}</span>
         </span>
         <ChevronDown size={16} strokeWidth={1.5} color={HUB.textMuted} />
       </button>
@@ -136,7 +137,7 @@ function DriverPicker({ label, entries, value, onChange }: { label: string; entr
                           onClick={() => choose(e)}
                         >
                           <span>{e.driver.name}</span>
-                          <span className="drc-option-ovr">{driverOverall(e.driver)}</span>
+                          <span className="drc-option-ovr">{baseOVR(e.driver)}</span>
                         </li>
                       );
                     })}
@@ -164,7 +165,7 @@ const pt = (i: number, v: number) => {
   return [C + r * Math.cos(angleOf(i)), C + r * Math.sin(angleOf(i))];
 };
 const poly = (vals: number[]) => vals.map((v, i) => pt(i, v).join(',')).join(' ');
-const valuesOf = (d: any) => RADAR_AXES.map((a) => Number(d?.[a.key]) || 0);
+const valuesOf = (d: any) => RADAR_AXES.map((a) => (d ? displayAttr(d, a.key) : 0));
 
 function Radar({ left, right, leftAccent, rightAccent }: { left: Entry | null; right: Entry | null; leftAccent: boolean; rightAccent: boolean }) {
   const lv = valuesOf(left?.driver);
@@ -287,13 +288,16 @@ function Facts({ left, right }: { left: Entry | null; right: Entry | null }) {
     if (v === null || v === undefined) return '–';
     if (kind === 'money') return `$${Number(v).toFixed(1).replace(/\.0$/, '')}M`;
     if (kind === 'merch') return `$${Number(v).toFixed(2)}M`;
+    if (kind === 'form') return Number(v) > 0 ? `+${v}` : String(v);
     if (kind === 'seasons') return `${v} ${v === 1 ? 'season' : 'seasons'}`;
     return String(v);
   };
   // better: which end wins the row. null = shown side by side, no winner.
   const rows: { label: string; key: string; kind: string; better: 'high' | 'low' | null; scale?: number }[] = [
-    { label: 'Overall', key: 'overall', kind: 'num', better: 'high', scale: 100 },
-    { label: 'Potential ceiling', key: 'potential', kind: 'num', better: 'high', scale: 100 },
+    { label: 'Base OVR', key: 'overall', kind: 'num', better: 'high', scale: 100 },
+    { label: 'Effective OVR', key: 'effective', kind: 'num', better: 'high', scale: 100 },
+    { label: 'Form', key: 'form', kind: 'form', better: 'high', scale: 5 },
+    { label: 'Potential', key: 'potential', kind: 'num', better: 'high', scale: 100 },
     { label: 'Qualifying', key: 'quali', kind: 'num', better: 'high', scale: 100 },
     { label: 'Race pace', key: 'pace', kind: 'num', better: 'high', scale: 100 },
     { label: 'Consistency', key: 'consistency', kind: 'num', better: 'high', scale: 100 },
@@ -319,8 +323,9 @@ function Facts({ left, right }: { left: Entry | null; right: Entry | null }) {
           let win = 0;
           if (both && r.better && na !== nb) win = (r.better === 'high' ? na > nb : na < nb) ? 1 : 2;
           const max = r.scale || Math.max(na || 0, nb || 0, 1);
-          const wa = va == null ? 0 : Math.max(2, Math.min(100, (na / max) * 100));
-          const wb = vb == null ? 0 : Math.max(2, Math.min(100, (nb / max) * 100));
+          const off = r.kind === 'form' ? max : 0; // form runs −5…+5
+          const wa = va == null ? 0 : Math.max(2, Math.min(100, ((na + off) / (max + off)) * 100));
+          const wb = vb == null ? 0 : Math.max(2, Math.min(100, ((nb + off) / (max + off)) * 100));
           const what = r.better === 'low' ? 'cheaper' : 'stronger';
           return (
             <div key={r.key} className="drc-bar-row" role="row"
@@ -336,7 +341,7 @@ function Facts({ left, right }: { left: Entry | null; right: Entry | null }) {
           );
         })}
       </div>
-      <p className="drc-facts-note">The brighter bar wins the row; for salary that is the cheaper driver. Age and contract length are shown without a winner. Merchandise comes from the finance model and is earned each race weekend; salary is charged at 1/24 per race.</p>
+      <p className="drc-facts-note">Ratings use the game's scale, where Base OVR tops out at 95. Effective OVR adds current form, which runs from −5 to +5 and is what races use. The brighter bar wins the row; for salary that is the cheaper driver. Age and contract length are shown without a winner. Merchandise comes from the finance model and is earned each race weekend; salary is charged at 1/24 per race.</p>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { FitLine } from './DriverCard.tsx';
 import { RARITY_INFO, type CardModel } from './driverCardModel.ts';
 import './cardBase.css';
 import './driverCards.css';
+import './editions.css';
 import './miniCard.css';
 
 type Props = {

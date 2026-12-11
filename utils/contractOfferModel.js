@@ -12,6 +12,7 @@
 // Budget maths mirrors utils/financeSystem.js: each race weekend charges
 // (driver.salary / 24) from team.budget (getTeamCommercialSummary → applyRaceFinances).
 
+import { displayAttr, ratingSummary } from "../game/driverRatings.js";
 import { NegotiationSession } from "../game/driverNegotiation.js";
 import { getDriverCommercialValue } from "./financeSystem.js";
 
@@ -201,19 +202,24 @@ export function computeMarketOfferOdds(appState, driver, terms) {
 export function getComparisonFacts(driver) {
   if (!driver) return null;
   const commercial = getDriverCommercialValue(driver);
+  // Ratings on the display scale (game/driverRatings.js): Base OVR max 95
+  const r = ratingSummary(driver);
   return {
-    overall: driverOverall(driver),
+    overall: r.base,
+    effective: r.effective,
+    form: r.form.modifier,
+    formLabel: r.form.label,
     salary: driver.salary ?? null,
     age: driver.age ?? null,
     contract: driver.contractYearsRemaining ?? null,
     market: driver.market ?? null,
-    potential: driver.potentialCeiling ?? null,
+    potential: r.potential,
     merch: commercial.merchandiseRevenue,
     popularity: commercial.popularity,
     morale: driver.morale ?? null,
-    pace: driver.pace ?? null,
-    quali: driver.quali ?? null,
-    consistency: driver.consistency ?? null,
+    pace: displayAttr(driver, "pace"),
+    quali: displayAttr(driver, "quali"),
+    consistency: displayAttr(driver, "consistency"),
   };
 }
 

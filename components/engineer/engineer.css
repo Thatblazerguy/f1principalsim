@@ -1,4 +1,4 @@
-/* Race engineer workstation (ed-). Uses the hub tokens so it sits in Race Control and on the weekend screen. */
+/* Race engineer workstation (ed-). Uses the hub tokens so it sits on the weekend screen. */
 
 .ed-desk {
   --ed-line: rgba(var(--ink), 0.08); --ed-line2: rgba(var(--ink), 0.14); --ed-hover: rgba(var(--ink), 0.04);

@@ -8,11 +8,12 @@
  *      Snapshots the final classification, pays prize money / TV rights,
  *      sets ATR allowances, then runs the driver market's season end
  *      (contracts of race/reserve drivers tick down there).
+ *      Season-end awards (game/awards) are judged first, on the season as raced.
  *   2. applySeasonRollover(state)   — once, when the player starts the next
  *      season, BEFORE standings are cleared. AI car development, driver
- *      progression (age curve + results), academy development (academy
- *      contracts tick down there) and AI facility development all use the
- *      final classification of the season just finished.
+ *      progression (age curve + results), permanent award rewards, academy
+ *      development (academy contracts tick down there) and AI facility
+ *      development all use the final classification of the season just finished.
  *
  * Contract ownership (each contract decrements exactly once per rollover):
  *   - Race and reserve drivers on any team (player + AI):
@@ -24,6 +25,7 @@
  */
 import { hadInSeasonDevelopment, recordSeasonEndDevelopment } from "./driverDevelopment.js";
 import { constructorEntries, driverEntries } from "../utils/championshipModel.js";
+import { careerAge, enforceBaseCap, processSeasonRatings, potentialPush } from "./driverRatings.js";
 import { getDevelopmentConvergenceMult } from "../utils/raceBalance.js";
 import { processMarketSeasonEnd } from "./transferMarket.js";
 import { processSeasonDevelopment } from "./development.js";
@@ -31,6 +33,7 @@ import { drivers as DRIVER_POOL } from "../data/drivers.js";
 import { SPONSOR_SLOTS, SLOT_BY_KEY } from "../data/sponsors.js";
 import { paySeasonBonuses } from "./sponsorship/bonuses.js";
 import { recordSeasonPositions } from "./sponsorship/registry.js";
+import { processSeasonAwards, applySeasonAwardRewards } from "./awards/index.js";
 
 // ─── Tuning ──────────────────────────────────────────────────────────────────
 /** AI car OVR never goes above this in the offseason step. */
@@ -193,15 +196,18 @@ const DECLINE_WEIGHT = { pace: 1, quali: 1, wet: 0.8, racecraft: 0.6, consistenc
  */
 export function progressDriver(d, { percentile = null, rng = Math.random, ageUp = true, perfScale = 1 } = {}) {
   const age = typeof d.age === "number" ? d.age : 27;
-  const ageDelta = ageCurveDelta(age);
+  // Each driver's own curve: some peak early, some late, some last longer
+  const ageDelta = ageCurveDelta(careerAge(d));
   // perfScale < 1 when race-by-race development already rewarded this season's results
   const perf = performanceDelta(percentile) * perfScale;
   const ceiling = Number.isFinite(d.potentialCeiling) ? Math.max(d.potentialCeiling + 3, 0) : DRIVER_STAT_MAX;
+  // Room to grow toward dynamic potential, used only after a season that earned it
+  const push = potentialPush(d);
   let total = 0, count = 0;
   for (const k of DRIVER_STAT_KEYS) {
     if (typeof d[k] !== "number") continue;
     const ageK = ageDelta < 0 ? ageDelta * (DECLINE_WEIGHT[k] ?? 1) : ageDelta;
-    let change = ageK + perf + (rng() - 0.5) * 0.8;
+    let change = ageK + perf + push + (rng() - 0.5) * 0.8;
     // Growth slows near the driver's ceiling and the global max.
     if (change > 0) {
       const room = Math.min(ceiling, DRIVER_STAT_MAX) - d[k];
@@ -211,7 +217,8 @@ export function progressDriver(d, { percentile = null, rng = Math.random, ageUp 
     total += next - d[k]; count += 1;
     d[k] = next;
   }
-  const avg = count ? total / count : 0;
+  const removed = enforceBaseCap(d);
+  const avg = count ? (total - removed * count) / count : 0;
   if (typeof d.market === "number") {
     const ageMarket = age >= 34 ? -1 : 0;
     d.market = r1(clamp(d.market + avg * 2 + ageMarket, 10, 99));
@@ -332,6 +339,8 @@ function knownDrivers(state) {
 export function runSeasonEnd(state) {
   const year = state.season?.year || 1;
   snapshotFinalClassification(state);
+  // Season awards are judged on the season as raced: before the market ages or moves anyone
+  const awards = processSeasonAwards(state);
   const fin = processEndOfSeasonFinancials(state);
 
   // The market's season end ages and develops free agents/prospects. Record
@@ -344,7 +353,7 @@ export function runSeasonEnd(state) {
     for (const [d, age] of before) if (typeof age === "number" && d.age > age && !aged.includes(d.name)) aged.push(d.name);
     state.season.marketAgedDrivers = aged;
   }
-  return { report: fin.report, changed: fin.changed || market.processed, year };
+  return { report: fin.report, changed: fin.changed || market.processed || Boolean(awards?.processed), year, awards };
 }
 
 // ─── Step 2: rollover (player starts the next season) ────────────────────────
@@ -369,8 +378,14 @@ export function applySeasonRollover(state, { upcomingCalendar = null, rng = Math
       if (d && marketAged.has(d.name)) skip.add(d);
     }
   }
+  // Dynamic potential is reviewed on the season just finished, before aging and development
+  const review = processSeasonRatings(state, year, snap.drivers || []);
+  if (state.season) state.season.potentialReview = review;
   progressRosterDrivers(state, snap.drivers, { rng, skip });
   recordSeasonEndDevelopment(state, year);
+  // Permanent award rewards (World Champion, Driver of the Year, Future Star, Young DOTW
+  // milestones) land after the age curve, once each (ledger in state.driverAwards.rewards)
+  if (state.season) state.season.awardRewards = applySeasonAwardRewards(state, year);
 
   processSeasonDevelopment(state, { finalOrder: snap.teams, upcomingCalendar });
 

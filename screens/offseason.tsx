@@ -10,6 +10,8 @@ import { snapshotSeasonLivery } from "../utils/teamBranding.js";
 import { syncGame } from "../lib/supabaseApi.js";
 import { getRoundRaceDay } from "../utils/seasonTimeline.js";
 import { runSeasonEnd, applySeasonRollover, processEndOfSeasonFinancials } from "../game/seasonRollover.js";
+import { ceremonyPending, seasonAwards } from "../game/awards/index.js";
+import { SeasonAwardsCeremony } from "../components/awards/AwardsUI.tsx";
 import { mountLayout, HUB, glassCard, statCell, btn, btnClass, sectionLabel, pageTitle, pageSubtitle, statLabel, statValue, pill } from '../components/HubLayout.tsx';
 import { ShieldCheck, TrendingUp, Users, DollarSign, Activity, AlertCircle, ChevronRight, Target, CheckCircle, Zap, Star } from "lucide-react";
 import { motion } from 'framer-motion';
@@ -278,7 +280,9 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
 
   const OffseasonPage = () => {
     const s = state as any;
-    const [view, setView] = useState<'report' | 'headquarters' | 'setup'>('report');
+    const awardSeason = s.season.year || 1;
+    // The season awards ceremony plays once per completed season; the report can replay it
+    const [view, setView] = useState<'awards' | 'report' | 'headquarters' | 'setup'>(() => (ceremonyPending(s, awardSeason) ? 'awards' : 'report'));
     const [flashMessage, setFlashMessage] = useState(initialFlashMessage);
     const [keepSponsors, setKeepSponsors] = useState<boolean | null>(null);
     const [rosterTick, setRosterTick] = useState(0);
@@ -385,6 +389,14 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
 
     const isChecklistComplete = roster.length >= 2 && keepSponsors !== null;
 
+    if (view === 'awards') {
+      return (
+        <div style={{ paddingBottom: '80px', maxWidth: '1200px', margin: '0 auto' }}>
+          <SeasonAwardsCeremony appState={s} season={awardSeason} onDone={() => { syncGame(); setView('report'); }} />
+        </div>
+      );
+    }
+
     if (view === 'report') {
       const report = seasonReport;
       if (!report) return <div style={{ color: HUB.textPrimary, padding: '40px', fontFamily: HUB.fontSans }}>Generating end-of-season report…</div>;
@@ -396,6 +408,11 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
           <div style={{ marginBottom: '40px' }}>
             {pageTitle(`Season ${s.season.year || 1} report`)}
             {pageSubtitle('Detailed audit of constructors standings, team performance, F1 TV shares, and sponsor payouts.')}
+            {seasonAwards(s, awardSeason).length > 0 && (
+              <button onClick={() => setView('awards')} className={btnClass('secondary')} style={btn('secondary', 'sm', { marginTop: '16px' })}>
+                Season {awardSeason} awards: {seasonAwards(s, awardSeason).map((a: any) => a.driver).filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i).join(', ')}
+              </button>
+            )}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '24px' }}>

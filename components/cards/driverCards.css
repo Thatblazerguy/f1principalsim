@@ -341,3 +341,6 @@
 @media (prefers-reduced-motion: reduce) {
   .dc-wrap[data-rarity='legendary'] .dc-metal, .dc-wrap[data-rarity='legendary'] .dc-face::after { animation: none; }
 }
+
+/* Form label under the rating (components/ratings/ratings.css sets the colours) */
+.dc-form { font-size: 2.4cqw; padding: 0 1.2cqw; border-width: 1px; }

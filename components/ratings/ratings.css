@@ -1,0 +1,94 @@
+/* Driver rating system display (components/ratings/RatingPanel.tsx) */
+:root {
+  --rt-green: #3ccf7a;
+  --rt-green-soft: #9be3b4;
+  --rt-grey: #9a9aa2;
+  --rt-orange: #f29a3c;
+  --rt-red: #ff5a5f;
+}
+
+.rt-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--rt-grey);
+}
+.rt-form.is-exceptional,
+.rt-form.is-excellent { color: var(--rt-green); }
+.rt-form.is-good { color: var(--rt-green-soft); }
+.rt-form.is-poor { color: var(--rt-orange); }
+.rt-form.is-bad,
+.rt-form.is-terrible { color: var(--rt-red); }
+
+.rt-pot {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--rt-grey);
+}
+.rt-pot.is-up { color: var(--rt-green); }
+.rt-pot.is-down { color: var(--rt-red); }
+
+.rt-up { color: var(--rt-green); }
+.rt-down { color: var(--rt-red); }
+
+.rt-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.rt-inline .rt-num { font-weight: 600; }
+.rt-eff { font-size: 12px; }
+.rt-eff.is-up { color: var(--rt-green); }
+.rt-eff.is-down { color: var(--rt-red); }
+
+.rt-panel {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  padding: 12px 16px;
+}
+.rt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .rt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.rt-cell dt {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ct-faint, #8a8a90);
+}
+.rt-cell dd { margin: 0; }
+.rt-big {
+  margin-top: 4px !important;
+  font-size: 22px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ct-text, #fff);
+}
+.rt-big .rt-form { font-size: 13px; }
+.rt-sub {
+  margin-top: 2px !important;
+  font-size: 11px;
+  color: var(--ct-muted, #a0a0a8);
+}
+.rt-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--ct-faint, #8a8a90);
+}

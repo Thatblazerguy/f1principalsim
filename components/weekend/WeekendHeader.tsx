@@ -10,11 +10,11 @@ const STEP_ICON: Record<string, any> = { practice: Activity, qualifying: Timer, 
 
 export function WeekendHeader({
   round, intel, year, totalRounds, raceDateLabel, daysUntilRace, weather, session, view, setView, hasResults,
-  loading, canAdvanceDay, onOpenSession, activeSessionId = null, onQuickSim, onRaceControl, onAdvanceDay, statusMessage,
+  loading, canAdvanceDay, onOpenSession, activeSessionId = null, onGrandPrix, onAdvanceDay, statusMessage,
 }: any) {
-  // The next session to run (available or in progress); the Grand Prix starts from the briefing
+  // The next session to run (available or in progress); a race opens on its strategy room
   const nextSession = session.nextSession || null;
-  const raceNext = nextSession?.id === 'RACE' && nextSession.status !== 'in_progress';
+  const raceNext = (nextSession?.id === 'RACE' || nextSession?.id === 'SPRINT') && nextSession.status !== 'in_progress';
   const views: { id: WeekendView; label: string; icon: any; hidden?: boolean }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutGrid },
     { id: 'prep', label: 'Setup and strategy', icon: SlidersHorizontal, hidden: session.raceDone },
@@ -95,14 +95,9 @@ export function WeekendHeader({
               <CalendarClock size={16} strokeWidth={1.5} />Simulate 1 day
             </button>
           ) : session.raceDone || !nextSession || (view === 'session' && activeSessionId === nextSession.id) ? null : raceNext ? (
-            <>
-              <button type="button" className={btnClass('primary')} style={btn('primary', 'md')} onClick={onQuickSim} disabled={loading}>
-                <Zap size={16} strokeWidth={1.5} />Quick race
-              </button>
-              <button type="button" className={btnClass('secondary')} style={btn('secondary', 'md')} onClick={onRaceControl} disabled={loading}>
-                <Flag size={16} strokeWidth={1.5} />Race control
-              </button>
-            </>
+            <button type="button" className={btnClass('primary')} style={btn('primary', 'md')} onClick={nextSession.id === 'RACE' ? onGrandPrix : () => onOpenSession?.(null)} disabled={loading}>
+              <Flag size={16} strokeWidth={1.5} />{nextSession.id === 'RACE' ? 'Grand Prix strategy room' : 'Sprint strategy room'}
+            </button>
           ) : (
             <button type="button" className={btnClass('primary')} style={btn('primary', 'md')} onClick={() => onOpenSession?.(null)} disabled={loading}>
               {nextSession.status === 'in_progress' ? <Radio size={16} strokeWidth={1.5} /> : <ChevronRight size={16} strokeWidth={1.5} />}

@@ -19,6 +19,7 @@
  */
 
 import { drivers as POOL } from "../data/drivers.js";
+import { enforceBaseCap, agePotentialDrift, baseOVR, displayAttr, potentialRating } from "./driverRatings.js";
 import { Driver } from "./driver.js";
 import { ensureFinanceState } from "../utils/financeSystem.js";
 import { constructorEntries } from "../utils/championshipModel.js";
@@ -168,7 +169,7 @@ export function contractedDrivers(state) {
 // stored here and re-applied to the shared pool on every load.
 const POOL_FIELDS = ["pace", "quali", "racecraft", "consistency", "tyre", "wet", "adaptability", "age", "category", "salary", "market",
   "potentialCeiling", "contractYearsRemaining", "morale", "roleLabel", "developmentRate", "signingFee", "contractType", "driverRole",
-  "overtaking", "defending", "dev"];
+  "overtaking", "defending", "dev", "ratingState"];
 function snapshot(d) { const o = {}; POOL_FIELDS.forEach((k) => { if (d[k] !== undefined) o[k] = d[k]; }); o.name = d.name; return o; }
 export function recordPool(state, d) {
   const m = state.transferMarket;
@@ -658,13 +659,14 @@ export function scoutView(state, name) {
     const off = Math.round((seeded(`${name}:${k}`) - 0.5) * s);
     return [clamp(Math.round(v) - s + off, 30, 99), clamp(Math.round(v) + s + off, 30, 99)];
   };
-  const attrs = Object.fromEntries([...ATTRS, "adaptability"].map((k) => [k, lv >= 3 ? Math.round(d[k] ?? 0) : lv >= 2 ? band(d[k] ?? 0, spread, k) : null]));
-  const o = overall(d);
+  // Display model: everything on the rating scale (game/driverRatings.js)
+  const attrs = Object.fromEntries([...ATTRS, "adaptability"].map((k) => [k, lv >= 3 ? displayAttr(d, k) : lv >= 2 ? band(displayAttr(d, k), spread, k) : null]));
+  const o = baseOVR(d);
   const potSpread = [14, 9, 5, 2, 0][lv];
   return {
     level: lv, label: SCOUT_LEVELS[lv].label,
     overall: band(o, spread || 0, "ovr"),
-    potential: band(potentialOf(d), potSpread, "pot"),
+    potential: band(potentialRating(d), potSpread, "pot"),
     attrs,
     salaryExpectation: lv >= 2 ? expectedSalary(d) : null,
     satisfaction: lv >= 3 ? satisfaction(state, d, l.team && !l.isPlayer ? l.team : null, l.role) : null,
@@ -919,6 +921,8 @@ export function processMarketSeasonEnd(state) {
     const o = overall(d); const p = potentialOf(d);
     const step = d.category === "F2" || d.age <= 24 ? Math.max(0, (p - o) * 0.25 * ((d.developmentRate ?? 65) / 70)) : d.age >= 33 ? -0.8 : 0;
     if (step) ATTRS.forEach((k) => { if (typeof d[k] === "number") d[k] = r1(clamp(d[k] + step + (seeded(`${d.name}:${yr}:${k}`) - 0.5), 40, 99)); });
+    enforceBaseCap(d);
+    agePotentialDrift(d, yr);
     if (d.category === "F2" && overall(d) >= 84 && d.age >= 21) d.category = "FREE";
     recordPool(state, d);
   }

@@ -8,6 +8,7 @@ import {
 } from '../../game/driverDevelopment.js';
 import type { ConfirmSpec } from './DriverDeck.tsx';
 import './development.css';
+import { RatingPanel } from '../ratings/RatingPanel';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 
@@ -113,6 +114,7 @@ export function DevelopmentPanel({ driver, appState, onChanged, confirm }: Props
 
   return (
     <section className="dv-root" aria-label={`${driver.name} development`}>
+      <RatingPanel driver={driver} appState={appState} />
       <div className="dv-grid">
         {/* ── Progress ── */}
         <div className="dm-panel dv-progress">

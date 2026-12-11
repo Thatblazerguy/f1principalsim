@@ -15,6 +15,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { PageTransition, AnimatedNumber, microTransition } from './ui/motion.tsx';
 import { CommandPalette, CommandPaletteTrigger } from './CommandPalette.tsx';
 import { SeasonSimulator, type AdvanceRequest } from './season/SeasonSimulator.tsx';
+import { AwardAnnouncementHost } from './awards/AwardsUI.tsx';
 
 // ─── Design Tokens ────────────────────────────────────────────────────────────
 // Graphite ramp, one accent (racing red), display type family.
@@ -634,6 +635,8 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
         onNav={handleNav} onSkipToRaceDay={handleSimulate} onSimulate={onSimulate} onOpenSaves={openSaves} />
 
       <SeasonSimulator open={sim.open} autoStart={sim.auto} onClose={closeSim} onEnterWeekend={enterWeekend} />
+      {/* Driver of the Month pop-up: whatever is pending in the save, and new awards as days pass */}
+      {state.team && <AwardAnnouncementHost appState={state} onDismissed={() => { syncGame(); }} />}
     </div>
   );
 }

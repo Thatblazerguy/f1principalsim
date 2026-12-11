@@ -3,11 +3,18 @@ import { Pause, Play, FastForward, SkipForward, CloudRain, Sun, Thermometer, Gau
 import { getTrackPath } from '../../data/realTrackLayouts.js';
 import { buildTrackGeometry } from '../drivers/trackGeometry.ts';
 import { carCode, teamColor, fmtLap } from '../../utils/raceControlModel.js';
-import { TyreBadge } from '../race/RaceParts.tsx';
-import '../race/race.css';
 import './session.css';
 
-export { carCode, teamColor, fmtLap, TyreBadge };
+export { carCode, teamColor, fmtLap };
+
+const tyreKey = (c: string) => (c === 'Intermediate' ? 'inter' : String(c || '').toLowerCase());
+/** Compound roundel with optional tyre age. */
+export const TyreBadge = ({ compound, age }: { compound: string; age?: number }) => (
+  <span className="rc-tyre" title={`${compound}${age != null ? `, ${Math.floor(age)} laps old` : ''}`}>
+    <i className={`rc-tyre-dot is-${tyreKey(compound)}`}>{String(compound || '?').charAt(0)}</i>
+    {age != null && <em>{Math.floor(age)}</em>}
+  </span>
+);
 
 /* Shared pieces for the practice, qualifying and race session screens. */
 

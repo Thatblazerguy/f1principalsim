@@ -33,21 +33,22 @@ function getAssignedNames(teams) {
   return assigned;
 }
 
-function buildReserveCandidatePool(teams, blockedNames = []) {
+function buildReserveCandidatePool(teams, blockedNames = [], teamName = null) {
   const assignedNames = getAssignedNames(teams);
   const blocked = new Set(blockedNames);
 
   return drivers
     .filter(driver => !assignedNames.has(driver.name) && !blocked.has(driver.name))
     .filter(driver => driver.category === "FREE" || driver.category === "F2")
-    .sort((a, b) => b.market - a.market || a.signingFee - b.signingFee);
+    // A team calls on its own juniors, reserves and works drivers first.
+    .sort((a, b) => (teamName ? (b.parentTeam === teamName) - (a.parentTeam === teamName) : 0) || b.market - a.market || a.signingFee - b.signingFee);
 }
 
 export function assignReplacementReserve(teams, teamName, blockedNames = []) {
   const team = teams.find(entry => entry.name === teamName);
   if (!team || team.reserveDriver) return null;
 
-  const pool = buildReserveCandidatePool(teams, blockedNames);
+  const pool = buildReserveCandidatePool(teams, blockedNames, teamName);
   const replacement = pool[0];
   if (!replacement) return null;
 
@@ -61,7 +62,7 @@ export function fillEmptySeats(teams, teamName, blockedNames = []) {
 
   // Fill main driver seats until there are 2
   while (team.drivers.length < 2) {
-    const pool = buildReserveCandidatePool(teams, blockedNames);
+    const pool = buildReserveCandidatePool(teams, blockedNames, teamName);
     if (!pool.length) break;
     team.signDriver(pool[0]); // signs as main driver by default
   }

@@ -6,8 +6,10 @@ import { buildTrackGeometry } from '../drivers/trackGeometry.ts';
 import { towerAt, positionsAtTime, raceIntel } from '../../game/weekend/raceIntel.js';
 import { QUICK_RACE_MODES } from '../../game/raceSimulator.js';
 import { DRY_COMPOUNDS } from '../../game/paceModel.js';
+import { SC_POLICIES } from '../../game/strategy/raceStrategy.js';
 import { Panel, TeamStripe, Meter, TyreBadge, carCode, teamColor } from './kit.tsx';
 import { RaceAnalytics } from './RaceAnalytics.tsx';
+import { TeamOrdersPanel, TeamRadioToast } from './TeamOrders.tsx';
 
 /*
  * Quick race pit wall. The race is a QuickRaceSim (game/raceSimulator.js) run
@@ -82,7 +84,10 @@ export function QuickRaceWall({ s, ctx, sessionId, sim, weather, onProgress, onF
   const official = finished ? sim.finish().finishers : null;
   const officialPos = (name: string) => (official ? official.findIndex((f: any) => f.driver.name === name) + 1 : null);
   const penalised = official ? official.filter((f: any) => f.penalty || f.disqualified) : [];
-  const condWet = sim.isWet;
+  // Conditions as of the lap on screen (the sim may already be a lap ahead)
+  const wetShown = displayLap > 0 ? sim.snapshots[displayLap - 1]?.wetness : undefined;
+  const condWet = wetShown != null ? wetShown >= 0.36 : (displayLap > 0 ? sim.wetNow : sim.isWet);
+  const condLabel = wetShown == null ? (condWet ? 'Wet' : 'Dry') : wetShown < 0.05 ? 'Dry' : wetShown < 0.36 ? 'Damp' : wetShown < 1.1 ? 'Wet' : 'Heavy rain';
 
   return (
     <div className={`ses-root ses-race ${flag !== 'GREEN' ? `is-${flag.toLowerCase()}` : ''}`}>
@@ -106,7 +111,7 @@ export function QuickRaceWall({ s, ctx, sessionId, sim, weather, onProgress, onF
           ))}
         </div>
         <dl className="ses-cond is-compact">
-          <div><dt>{condWet ? <CloudRain size={13} strokeWidth={1.6} /> : <Sun size={13} strokeWidth={1.6} />}</dt><dd>{condWet ? 'Wet' : 'Dry'}</dd></div>
+          <div><dt>{condWet ? <CloudRain size={13} strokeWidth={1.6} /> : <Sun size={13} strokeWidth={1.6} />}</dt><dd>{condLabel}</dd></div>
           <div><dt><Thermometer size={13} strokeWidth={1.6} /></dt><dd>{weather?.airTemperature ?? '–'}° / {weather?.trackTemperature ?? '–'}°C</dd></div>
         </dl>
         <div className="ses-play">
@@ -152,6 +157,7 @@ export function QuickRaceWall({ s, ctx, sessionId, sim, weather, onProgress, onF
           <Panel title="Circuit" code="02" aside={<span className="ses-legend"><i className="is-player" />Ours <i className="is-flying" />Rivals</span>}>
             <LiveRaceTrack round={round} sim={sim} anim={anim} displayLap={displayLap} playerTeam={playerTeam} focus={focus} onFocus={setFocus} flag={flag} />
           </Panel>
+          <TeamOrdersPanel sim={sim} lap={displayLap} send={send} finished={finished} />
           <div className="ses-controls">
             {sim.cars.filter((c: any) => c.isPlayer).map((c: any) => {
               const info = intel.cars.find((x: any) => x.id === c.driver.name);
@@ -160,11 +166,15 @@ export function QuickRaceWall({ s, ctx, sessionId, sim, weather, onProgress, onF
           </div>
         </div>
 
-        {/* Strategy intelligence */}
-        <StrategyIntel intel={intel} sim={sim} send={send} finished={finished} />
+        {/* Strategy intelligence + race feed */}
+        <div className="ses-col">
+          <StrategyIntel intel={intel} sim={sim} send={send} finished={finished} />
+          <RaceFeed sim={sim} lap={displayLap} playerTeam={playerTeam} />
+        </div>
       </div>
 
       <RaceAnalytics sim={sim} lap={displayLap} playerTeam={playerTeam} focus={focus} />
+      <TeamRadioToast sim={sim} lap={displayLap} />
 
       <AnimatePresence>
         {finished && (
@@ -189,7 +199,9 @@ export function QuickRaceWall({ s, ctx, sessionId, sim, weather, onProgress, onF
 function DriverControls({ car, info, row, sim, lap, send, finished, isSprint }: any) {
   const name = car.driver.name;
   const out = car.retired && car.lapTimes.length <= lap;
-  const compounds = sim.isWet ? ['Intermediate', 'Wet'] : DRY_COMPOUNDS;
+  const compounds = sim.wetNow ? ['Intermediate', 'Wet'] : sim.weather ? [...DRY_COMPOUNDS, 'Intermediate'] : DRY_COMPOUNDS;
+  const planned = car.plannedSnapshot;
+  const win = info?.nextStop && car.windows ? car.windows.find((w: any) => info.nextStop >= w.earliest - 2 && info.nextStop <= w.latest + 2) : null;
   const [boxTyre, setBoxTyre] = useState<string>(info?.nextCompound || compounds[1]);
   const disabled = finished || out;
   return (
@@ -238,6 +250,12 @@ function DriverControls({ car, info, row, sim, lap, send, finished, isSprint }: 
               </div>
             </div>
           )}
+          {planned && !isSprint && (
+            <p className="ses-hint ses-planline">
+              Plan: {planned.compounds.map((x: string) => (x === 'Intermediate' ? 'I' : x[0])).join('→')}{planned.pitLaps.length ? ` · L${planned.pitLaps.join(', L')}` : ' · no stop'}
+              {win ? ` · window ${win.earliest}–${win.latest}` : ''} · SC: {SC_POLICIES[car.scPolicy]?.short || car.scPolicy}
+            </p>
+          )}
           {info?.needsCompound && <p className="ses-warnline"><AlertTriangle size={12} strokeWidth={1.75} />Must still use a second dry compound.</p>}
           <p className="ses-hint">Changes apply from the next lap.</p>
         </>
@@ -281,6 +299,56 @@ function StrategyIntel({ intel, sim, send, finished }: any) {
         ))}
       </ul>
       {intel.flag !== 'GREEN' && <p className="ses-warnline"><Zap size={12} strokeWidth={1.75} />{intel.flag === 'SC' ? 'Safety car' : 'VSC'}: stops cost less right now.</p>}
+    </Panel>
+  );
+}
+
+/* ─── Race feed ────────────────────────────────────────────────────────── */
+
+const DECISION: Record<string, string> = { undercut: 'goes for the undercut', cover: 'covers the stop ahead', overcut: 'stays out for the overcut', worn: 'pits early, tyres gone', sc: 'pits under the safety car', vsc: 'pits under the VSC', weather: 'changes tyres for the conditions' };
+
+function feedLine(e: any) {
+  const who = carCode(e.driver);
+  switch (e.type) {
+    case 'OVERTAKE': return e.teamOrder
+      ? { icon: 'call', text: `${carCode(e.victim)} lets ${who} through for P${e.pos} (team orders)` }
+      : { icon: 'up', text: `${who} passes ${carCode(e.victim)} for P${e.pos}` };
+    case 'TEAM_ORDER': return { icon: e.kind === 'failed' ? 'warn' : 'call', text: `${e.from === 'Engineer' ? 'Team radio' : carCode(e.from)}: ${e.text}` };
+    case 'PIT_STOP': return { icon: 'pit', text: `${who} pits, ${e.strategy} · ${e.time}s · P${e.oldPos}→P${e.newPos}${e.reason && e.reason !== 'planned' ? ` (${e.reason})` : ''}` };
+    case 'SAFETY_CAR': return { icon: 'flag', text: e.phase === 'deployed' ? `${e.kind === 'SC' ? 'Safety car' : 'Virtual safety car'} deployed` : `${e.kind === 'SC' ? 'Safety car' : 'VSC'} in, racing resumes` };
+    case 'DNF': return { icon: 'out', text: `${who} retires from P${e.pos}: ${e.reason}` };
+    case 'PENALTY': return { icon: 'out', text: `${who}: ${e.reason || 'penalty'}` };
+    case 'MISTAKE': return { icon: 'warn', text: `${who} makes a mistake, loses ${e.loss}s` };
+    case 'INCIDENT': return { icon: 'warn', text: `${who} caught up in a first-lap incident (${e.loss}s)` };
+    case 'WEATHER': return { icon: 'rain', text: e.kind === 'rain' ? 'Rain starts to fall' : e.kind === 'drying' ? 'The rain stops, the track starts drying' : e.to === 'wet' ? 'Crossover: intermediates are now faster' : 'Crossover: slicks are now faster' };
+    case 'STRATEGY': return { icon: 'call', text: `${who} ${DECISION[e.kind] || e.kind}` };
+    default: return null;
+  }
+}
+
+function RaceFeed({ sim, lap, playerTeam }: any) {
+  const items = useMemo(() => sim.events
+    .filter((e: any) => e.lap <= lap)
+    .map((e: any, i: number) => ({ e, i, line: feedLine(e) }))
+    .filter((x: any) => x.line)
+    .reverse()
+    .slice(0, 60), [sim, lap, sim.events.length]);
+  const icons: Record<string, any> = { up: ArrowUp, pit: Wrench, flag: Flag, out: X, warn: AlertTriangle, rain: CloudRain, call: Radio };
+  return (
+    <Panel title="Race feed" code="04" className="ses-feed-panel" aside={<span className="ses-muted">{items.length ? `${items.length} events` : ''}</span>}>
+      {items.length === 0 ? <p className="ses-empty">Lights out to start the feed.</p> : (
+        <ol className="ses-feed" aria-live="polite">
+          {items.map(({ e, i, line }: any) => {
+            const Icon = icons[line.icon] || Radio;
+            const ours = e.team === playerTeam || e.victimTeam === playerTeam;
+            return (
+              <li key={i} className={`is-${line.icon} ${ours ? 'is-ours' : ''}`}>
+                <span className="ses-feed-lap">L{e.lap}</span><Icon size={12} strokeWidth={1.75} aria-hidden="true" /><span>{line.text}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </Panel>
   );
 }

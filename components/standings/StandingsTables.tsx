@@ -6,6 +6,10 @@ import { getDriverHeadshotUrl } from '../../data/drivers.js';
 import { getDriverNationality } from '../../utils/driverProfileModel.js';
 import { teamColor } from '../../utils/championshipModel.js';
 import { FormChips } from '../FormChips.tsx';
+import { state as appState } from '../../state.js';
+import { findDriver } from '../../game/transferMarket.js';
+import { FormPill, ratingFor } from '../ratings/RatingPanel.tsx';
+import '../ratings/ratings.css';
 
 // ─── Shared atoms ────────────────────────────────────────────────────────────
 
@@ -102,12 +106,30 @@ const SORTS: { key: SortKey; label: string }[] = [
 ];
 
 const D_COLS = '72px minmax(200px, 1.8fr) minmax(120px, 1fr) repeat(6, 50px) 150px 64px';
+const D_COLS_R = '72px minmax(200px, 1.8fr) minmax(120px, 1fr) repeat(6, 50px) 150px 96px 64px';
+
+/** Effective OVR and current form, for the season in progress only. */
+function RatingCell({ name }: { name: string }) {
+  const d = findDriver(appState, name)?.driver;
+  const r = d ? ratingFor(d, appState) : null;
+  if (!r) return <span className="st-td c zero">—</span>;
+  return (
+    <span className="st-td c" title={`Base OVR ${r.base}, Effective OVR ${r.effective}, form ${r.form.label}`}>
+      <span className="num strong" style={{ marginRight: 6 }}>{r.effective}</span>
+      <FormPill form={r.form} compact />
+    </span>
+  );
+}
 
 export function DriverTable({ champ, teamFilter, onOpen, compact = false }: { champ: any; teamFilter: string; onOpen: (name: string) => void; compact?: boolean }) {
   const [sort, setSort] = useState<SortKey>('points');
   const motionProps = useRowMotion();
   const started = champ.completed > 0 || champ.legacy;
   const leaderPts = champ.drivers[0]?.points || 0;
+  // Current ratings only make sense next to the season being played
+  const showRating = champ.isCurrent !== false;
+  const cols = showRating ? D_COLS_R : D_COLS;
+  const minw = showRating ? '1106px' : '1010px';
 
   const rows = useMemo(() => {
     let list = champ.drivers.filter((d: any) => !teamFilter || d.team === teamFilter || d.teams?.includes(teamFilter));
@@ -140,7 +162,7 @@ export function DriverTable({ champ, teamFilter, onOpen, compact = false }: { ch
       </div>
       {rows.length === 0 ? <p className="st-empty">Drivers appear after their first Grand Prix start.</p> : (
         <div className="st-scroll">
-          <div className="st-grid st-thead" style={{ ['--cols' as any]: D_COLS, ['--minw' as any]: '1010px' }} role="row">
+          <div className="st-grid st-thead" style={{ ['--cols' as any]: cols, ['--minw' as any]: minw }} role="row">
             <span className="st-th">Pos</span>
             <span className="st-th">Driver</span>
             <span className="st-th">Constructor</span>
@@ -151,6 +173,7 @@ export function DriverTable({ champ, teamFilter, onOpen, compact = false }: { ch
             <span className="st-th c">{sortBtn('poles', 'Poles')}</span>
             <span className="st-th c">{sortBtn('best', 'Best')}</span>
             <span className="st-th">Form, last 5</span>
+            {showRating && <span className="st-th c" title="Effective OVR (Base OVR plus current form) and the form modifier">Rating</span>}
             <span className="st-th r">{sortBtn('points', 'Pts')}</span>
           </div>
           <div role="rowgroup">
@@ -160,7 +183,7 @@ export function DriverTable({ champ, teamFilter, onOpen, compact = false }: { ch
               return (
                 <motion.div key={d.name} {...motionProps}
                   className={`st-grid st-row${d.isPlayer ? ' is-player' : ''}`}
-                  style={{ ['--cols' as any]: D_COLS, ['--minw' as any]: '1010px' }}
+                  style={{ ['--cols' as any]: cols, ['--minw' as any]: minw }}
                   role="button" tabIndex={0} aria-label={`${d.name}, P${d.pos}, ${d.points} points. Open driver profile`}
                   onClick={open} onKeyDown={rowKey(open)}>
                   <PosCell row={d} started={started} />
@@ -179,6 +202,7 @@ export function DriverTable({ champ, teamFilter, onOpen, compact = false }: { ch
                   {cell(d.poles)}
                   <span className={`st-td c num ${d.bestFinish ? 'strong' : 'zero'}`}>{d.bestFinish ? `P${d.bestFinish}` : '—'}</span>
                   <span className="st-td" onClick={e => e.stopPropagation()}><FormChips results={d.form} /></span>
+                  {showRating && <RatingCell name={d.name} />}
                   <span className="st-td r">
                     <span className="st-pts">{pts(d.points)}</span>
                     {started && <span className="st-pts-gap">{d.pos === 1 ? 'Leader' : gap === 0 ? 'Level' : `−${pts(gap)}`}</span>}

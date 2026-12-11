@@ -50,7 +50,21 @@ export function recordRaceHistory(round, raceName, circuit, results, standings, 
       classified: entry.retired ? Boolean(entry.classified) : true,
       disqualified: Boolean(entry.disqualified),
       lapTimes:  entry.lapTimes || [],
+      // Race data used by Driver of the Week (game/driverOfTheWeek.js)
+      raceTime:  !entry.retired && Number.isFinite(entry.time) ? +entry.time.toFixed(3) : null,
+      penalty:   Boolean(entry.penalty),
+      stops:     Number.isFinite(entry.stops) ? entry.stops : null,
+      stints:    Array.isArray(entry.stints) ? entry.stints.map(st => ({ compound: st.compound, startLap: st.startLap, endLap: st.endLap })) : null,
+      mistakes:  Number.isFinite(entry.mistakes) ? entry.mistakes : null,
+      battle:    entry.battle || null,
     };
+  });
+  // Gaps to the winner and to the classified cars either side
+  const timed = driverResults.filter(r => r.raceTime != null);
+  timed.forEach((r, i) => {
+    r.gapToWinner = +(r.raceTime - timed[0].raceTime).toFixed(3);
+    r.gapAhead = i > 0 ? +(r.raceTime - timed[i - 1].raceTime).toFixed(3) : null;
+    r.gapBehind = i < timed.length - 1 ? +(timed[i + 1].raceTime - r.raceTime).toFixed(3) : null;
   });
 
   // Aggregate team results

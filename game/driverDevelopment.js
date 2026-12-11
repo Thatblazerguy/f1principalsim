@@ -30,6 +30,8 @@
  */
 
 import { RACE_INTEL_MODEL } from "../data/raceIntelModel.js";
+import { careerAge, formGrowthFactor, headroomToCap, updateForm, markSeasonStart, baseOVR, baseOVRExact, potentialRating, ratingSummary, toRating } from "./driverRatings.js";
+import { devMultiplierAt } from "./awards/awardBoosts.js";
 
 // ─── Attributes and OVR ──────────────────────────────────────────────────────
 
@@ -242,13 +244,16 @@ export function ageGrowthFactor(age) {
 export function growthFactor(driver) {
   const dev = ensureDriverDev(driver);
   const room = Math.max(0, potentialOf(driver) - rawOVR(driver));
-  const ageF = ageGrowthFactor(driver.age);
+  // Career age: early developers and late bloomers read the curve differently
+  const ageF = ageGrowthFactor(careerAge(driver));
   const roomF = clamp(room / 8, 0, 1);
   const traits = driver.hiddenTraits || {};
   const workF = clamp(((num(traits.workEthic, 75) + num(traits.professionalism, 75)) / 2) / 75, 0.8, 1.2);
   const confF = 0.85 + clamp(dev.confidence, 0, 100) / 100 * 0.3;
   const expF = experienceGrowthFactor(dev.starts);
-  return { total: ageF * expF * roomF * workF * confF, ageF, expF, roomF, workF, confF, room: r1(room) };
+  // Form (game/driverRatings.js): a driver on a run learns faster
+  const formF = formGrowthFactor(driver);
+  return { total: ageF * expF * roomF * workF * confF * formF, ageF, expF, roomF, workF, confF, formF, room: r1(room) };
 }
 
 /**
@@ -256,6 +261,8 @@ export function growthFactor(driver) {
  * (relative). Respects the attribute cap. Returns { gained (OVR), changes }.
  */
 function applyGrowth(driver, points, weights) {
+  // Base OVR never passes 95 (driverRatings.UNIT_CAP)
+  points = Math.min(points, headroomToCap(driver));
   if (!(points > 0)) return { gained: 0, changes: {} };
   const keys = Object.keys(weights).filter((k) => weights[k] > 0);
   const totalW = keys.reduce((s, k) => s + weights[k], 0);
@@ -385,7 +392,7 @@ function growthWeights(perf) {
  * Development from one race for one driver. Mutates the driver.
  * @returns history entry
  */
-export function applyRaceDevelopment(driver, perf, { season, round, raceName, raceKey, finished = true } = {}) {
+export function applyRaceDevelopment(driver, perf, { season, round, raceName, raceKey, finished = true, growthMult = 1, growthSource = null } = {}) {
   const dev = ensureDriverDev(driver);
   const g = growthFactor(driver);
   const sg = seasonGain(dev, season);
@@ -408,6 +415,10 @@ export function applyRaceDevelopment(driver, perf, { season, round, raceName, ra
   const learningF = Math.max(0, num(g.expF, 1) - 1);
   const fromLearning = learningF > performanceF;
   let budget = !finished ? 0 : BASE_RACE_GROWTH * g.total * Math.max(performanceF, learningF);
+  // Award growth boost (Young Driver of the Week, Future Star): scales this race's
+  // growth only, before the season cap, so it can never lift the cap itself
+  const mult = Math.max(1, num(growthMult, 1));
+  budget *= mult;
   budget = Math.max(0, Math.min(budget, RACE_GROWTH_SEASON_CAP - sg.race));
   const weights = growthWeights(perf);
   const expF = experienceOf(driver) / 100;
@@ -432,8 +443,15 @@ export function applyRaceDevelopment(driver, perf, { season, round, raceName, ra
     changes,
     notes: perf.notes,
     finishPos: perf.dnf ? null : perf.finishPos,
+    // Kept for the season-end potential review (driverRatings.seasonPerformance)
+    perf: { overall: perf.overall, raceScore: perf.raceScore, mateScore: perf.mateScore, win: perf.win, podium: perf.podium, faultDnf: perf.faultDnf },
     capped: budget > 0 && sg.race >= RACE_GROWTH_SEASON_CAP - 0.001,
   };
+  if (mult > 1) {
+    entry.growthMult = mult;
+    entry.growthSource = growthSource;
+    entry.notes = [...entry.notes, `${mult}× development (${growthSource || "award"})`];
+  }
   if (perf.overall < -0.25) entry.notes = [...entry.notes, fromLearning && gained >= 0.005 ? "Tough race, but still learning from the starts" : "Confidence knocked: development slowed"];
   pushHistory(dev, entry);
   dev.lastRaceKey = raceKey;
@@ -644,8 +662,13 @@ export function processRaceDevelopment(appState, record, finishers = null) {
     if (dev.lastRaceKey === key) continue; // already developed for this race
     const perf = evaluateRacePerformance(record, driver.name, byName.get(driver.name) || null);
     let entry = null;
+    markSeasonStart(driver, season);
     if (perf) {
-      entry = applyRaceDevelopment(driver, perf, { season, round, raceName: record.name, raceKey: key });
+      // Award growth boosts (game/awards): the strongest active one, AI and player alike
+      const boost = devMultiplierAt(appState.driverAwards, driver.name, season, round);
+      entry = applyRaceDevelopment(driver, perf, { season, round, raceName: record.name, raceKey: key, growthMult: boost.mult, growthSource: boost.boost?.label || boost.boost?.type || null });
+      const form = updateForm(driver, perf, key);
+      if (form) { entry.form = form.tier; entry.formChanged = form.changed; }
     }
     // Training runs for the player's drivers whether or not they raced (reserves train too)
     if (playerRoster.has(driver)) {
@@ -706,11 +729,13 @@ export function getDriverDevelopmentView(driver, appState = null) {
   const g = growthFactor(driver);
   const races = dev.history.filter((h) => h.kind === "race");
   const recent = races.slice(-5);
+  // Display values on the rating scale (game/driverRatings.js)
   return {
-    ovr: computeOVR(driver),
-    ovrExact: computeOVRExact(driver),
-    potential: potentialOf(driver),
-    attributes: DEV_ATTRIBUTES.map((a) => ({ ...a, value: r1(attr(driver, a.key)), cap: attrCap(driver) })),
+    ovr: baseOVR(driver),
+    ovrExact: baseOVRExact(driver),
+    potential: potentialRating(driver),
+    rating: ratingSummary(driver),
+    attributes: DEV_ATTRIBUTES.map((a) => ({ ...a, value: r1(toRating(attr(driver, a.key))), cap: Math.round(toRating(attrCap(driver))) })),
     experience: experienceOf(driver),
     starts: dev.starts,
     xp: dev.xp,
@@ -718,7 +743,8 @@ export function getDriverDevelopmentView(driver, appState = null) {
     growth: g,
     season: { year: season, race: sg.race, training: sg.training, raceCap: RACE_GROWTH_SEASON_CAP, trainingCap: TRAINING_GROWTH_SEASON_CAP },
     formRating: recent.length ? r1(recent.reduce((s, h) => s + num(h.rating, 6), 0) / recent.length) : null,
-    history: dev.history,
+    // History OVRs are stored in attribute units; shown on the rating scale
+    history: dev.history.map((h) => (Number.isFinite(h.ovr) ? { ...h, ovr: r2(toRating(h.ovr)), delta: r2(num(h.delta, 0) * (35 / 38)) } : h)),
     training: dev.training ? { ...dev.training, programme: getProgramme(dev.training.id) } : null,
     trainingLog: dev.trainingLog,
   };

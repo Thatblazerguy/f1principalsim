@@ -35,28 +35,6 @@ function setupDemoState() {
   applyTeamBranding(state.team);
 }
 
-async function renderRaceControlDemo(root) {
-  const { RaceControl } = await import("./screens/RaceControl.tsx");
-  const { renderToAppRoot } = await import("./utils/reactRoot.tsx");
-  const React = (await import("react")).default;
-  const track = calendar[0];
-  const qualifyingGrid = [
-    { driver: state.team.drivers[0], team: state.team, grid: 1, time: "1:29.179" },
-    { driver: state.team.drivers[1], team: state.team, grid: 2, time: "1:29.312" },
-    ...state.aiTeams.flatMap(t => t.drivers.map((d, i) => ({ driver: d, team: t, grid: 3 + i, time: "1:29.800" })))
-  ].slice(0, 20);
-  renderToAppRoot(root, React.createElement(RaceControl, {
-    teams: [state.team, ...state.aiTeams],
-    track,
-    laps: track.laps || 57,
-    qualifyingGrid,
-    selectedStrategies: { [state.team.drivers[0].name]: 'Soft -> Hard (1 Stop)', [state.team.drivers[1].name]: 'Medium -> Hard (1 Stop)' },
-    selectedObjective: { title: 'Double Podium Finish', target: 'P1-P3' },
-    weekendContext: null,
-    onRaceComplete: () => {}
-  }));
-}
-
 /** Dev-only deep links (`?screen=weekend`) that open a screen with a demo team. */
 const DEMO_SCREENS = {
   hub:         async (root) => (await import("./screens/dashboard.tsx")).renderDashboard(root),
@@ -66,8 +44,6 @@ const DEMO_SCREENS = {
   drivers:     async (root) => (await import("./screens/myDrivers.tsx")).renderMyDrivers(root),
   myDrivers:   async (root) => (await import("./screens/myDrivers.tsx")).renderMyDrivers(root),
   weekend:     async (root) => (await import("./screens/weekend.tsx")).renderWeekend(root),
-  pitwall:     renderRaceControlDemo,
-  racecontrol: renderRaceControlDemo,
   fia:         async (root) => (await import("./fia/FIADashboard.tsx")).renderFIADashboard(root),
   history:     async (root) => (await import("./screens/history.tsx")).renderHistory(root),
   standings:   async (root) => (await import("./screens/leaderboard.tsx")).renderLeaderboard(root),

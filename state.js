@@ -2,6 +2,8 @@ import { createAiTeams, reconcileRosters } from "./data/teams.js";
 import { Team } from "./game/team.js";
 import { Driver } from "./game/driver.js";
 import { ensureDriverDev } from "./game/driverDevelopment.js";
+import { ensureRatingState } from "./game/driverRatings.js";
+import { ensureDriverAwards } from "./game/driverOfTheWeek.js";
 import { ensureFinanceState } from "./utils/financeSystem.js";
 import { ensureEngineeringState } from "./utils/engineeringSystem.js";
 import { calendar } from "./data/calendar.js";
@@ -90,6 +92,8 @@ function hydrateClass(obj, clazz) {
       }
       // Older saves: add overtaking/defending and the development record
       ensureDriverDev(obj);
+      // Older saves: neutral form, original potential = potential at load
+      ensureRatingState(obj);
     }
   }
   return obj;
@@ -191,6 +195,8 @@ export function hydrateState(payload) {
 
     ensureFinanceState(state);
     ensureEngineeringState(state);
+    // Awards store: older saves keep their Driver of the Week history and gain the new fields
+    ensureDriverAwards(state);
 
     // Sponsor registry: migrate old five-slot saves, rebuild the one-team-per-
     // sponsor index (resolving any duplicates) and give AI teams sponsors the

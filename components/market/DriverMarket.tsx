@@ -108,7 +108,7 @@ export function DriverMarket({ appState, onPersist }: { appState: any; onPersist
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('overall');
   const [showFilters, setShowFilters] = useState(false);
-  const [f, setF] = useState({ maxAge: 45, minOvr: 0, minPot: 0, maxSalary: 60, nat: '', team: '', maxYears: 5, avail: '', minValue: 0, category: '' });
+  const [f, setF] = useState({ maxAge: 45, minOvr: 0, minPot: 0, maxSalary: 60, nat: '', team: '', maxYears: 5, avail: '', minValue: 0, category: '', parent: '' });
   const [compare, setCompare] = useState<{ left: string; right?: string } | null>(null);
   const [pick, setPick] = useState<string[]>([]);
   const [showChief, setShowChief] = useState(false);
@@ -139,6 +139,7 @@ export function DriverMarket({ appState, onPersist }: { appState: any; onPersist
 
   const nats = useMemo(() => [...new Set([...all.free, ...all.contracted, ...all.prospects].map((r) => getDriverNationality(r.d)?.country).filter(Boolean))].sort(), [all]);
   const teams = useMemo(() => [...new Set(all.contracted.map((r) => r.team.name))].sort(), [all]);
+  const parents = useMemo(() => [...new Set([...all.free, ...all.contracted, ...all.prospects].map((r) => r.d.parentTeam).filter(Boolean))].sort(), [all]);
   const avails = useMemo(() => [...new Set([...all.free, ...all.contracted, ...all.prospects].map((r) => r.av.label))].sort(), [all]);
 
   const filtered = (rows: any[]) => rows
@@ -149,6 +150,7 @@ export function DriverMarket({ appState, onPersist }: { appState: any; onPersist
     .filter((r) => !r.team || (r.d.contractYearsRemaining ?? 0) <= f.maxYears)
     .filter((r) => !f.avail || r.av.label === f.avail)
     .filter((r) => !f.category || r.d.category === f.category)
+    .filter((r) => !f.parent || r.d.parentTeam === f.parent)
     .sort(SORTS[sort].fn);
 
   const rows = tab === 'free' ? filtered(all.free) : tab === 'contracted' ? filtered(all.contracted) : tab === 'prospects' ? filtered(all.prospects) : [];
@@ -206,8 +208,9 @@ export function DriverMarket({ appState, onPersist }: { appState: any; onPersist
                       <label className="mk-sel"><span>Current team</span><select value={f.team} onChange={(e) => setF({ ...f, team: e.target.value })}><option value="">Any</option>{teams.map((n) => <option key={n}>{n}</option>)}</select></label>
                       <label className="mk-sel"><span>Availability</span><select value={f.avail} onChange={(e) => setF({ ...f, avail: e.target.value })}><option value="">Any</option>{avails.map((n) => <option key={n}>{n}</option>)}</select></label>
                       <label className="mk-sel"><span>Category</span><select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">Any</option>{['F1', 'F2', 'FREE'].map((n) => <option key={n} value={n}>{n === 'FREE' ? 'Free agent' : n}</option>)}</select></label>
+                      <label className="mk-sel"><span>Linked team</span><select value={f.parent} onChange={(e) => setF({ ...f, parent: e.target.value })}><option value="">Any</option>{parents.map((n) => <option key={n}>{n}</option>)}</select></label>
                     </div>
-                    <button type="button" className="mk-link" onClick={() => setF({ maxAge: 45, minOvr: 0, minPot: 0, maxSalary: 60, nat: '', team: '', maxYears: 5, avail: '', minValue: 0, category: '' })}>Reset filters</button>
+                    <button type="button" className="mk-link" onClick={() => setF({ maxAge: 45, minOvr: 0, minPot: 0, maxSalary: 60, nat: '', team: '', maxYears: 5, avail: '', minValue: 0, category: '', parent: '' })}>Reset filters</button>
                   </motion.div>
                 )}
               </AnimatePresence>
