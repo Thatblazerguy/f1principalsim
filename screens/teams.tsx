@@ -1,9 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { state } from "../state.js";
-import { mountLayout, HUB, glassCard, statCell, sectionLabel, pageTitle, pageSubtitle, statLabel, statValue, pill } from '../components/HubLayout.tsx';
-import { Activity, Target, Zap, TrendingUp, Cpu, Settings, AlertCircle, Crosshair, BarChart3, LineChart, ChevronRight, Users } from 'lucide-react';
-import { computeTeamOVR, computeTeamBreakdown } from '../utils/teamRating.js';
+import { mountLayout, HUB, glassCard, statCell, pageTitle, pageSubtitle, statLabel, pill } from '../components/HubLayout.tsx';
+import { Activity, Cpu, Crosshair, BarChart3, LineChart, ChevronRight, LayoutGrid, Gauge } from 'lucide-react';
+import { TeamsPaddock } from '../components/teams/TeamsPaddock.tsx';
+import { buildTeamsView } from '../components/teams/teamsModel.ts';
+import '../components/teams/teams.css';
+import { computeTeamOVR } from '../utils/teamRating.js';
 import { getTeamsSeasonPace, formatDelta } from '../utils/racePace.js';
 
 import {
@@ -82,9 +84,8 @@ const calculateActualPerformance = (teamName: string, raceRecord: any) => {
 
 // ─── Component ─────────────────────────────────────────────────────────────
 
-const PerformanceAnalytics = ({ allTeams }: { allTeams: any[] }) => {
+const PerformanceAnalytics = ({ allTeams, comparisonTeam, setComparisonTeam }: { allTeams: any[]; comparisonTeam: string; setComparisonTeam: (n: string) => void }) => {
   const s = state as any;
-  const [comparisonTeam, setComparisonTeam] = useState(allTeams.find(t => t.name !== s.team!.name)?.name || 'None');
   const [activeMetricFilter, setActiveMetricFilter] = useState('Overall');
 
   const playerTeam = s.team || {};
@@ -92,11 +93,9 @@ const PerformanceAnalytics = ({ allTeams }: { allTeams: any[] }) => {
   const raceHistory: any[] = (s.raceHistory || []).filter((r: any) => r.season === currentYear);
   const completedRaces = raceHistory.length;
 
-  const playerEngine = assignEngineManufacturer(playerTeam.name);
   const playerMetrics = deriveCarMetrics(playerTeam);
   
   const rivalTeam = allTeams.find(t => t.name === comparisonTeam) || playerTeam;
-  const rivalEngine = assignEngineManufacturer(rivalTeam.name);
   const rivalMetrics = deriveCarMetrics(rivalTeam);
 
   // -- Race pace from recorded lap times --
@@ -160,31 +159,6 @@ const PerformanceAnalytics = ({ allTeams }: { allTeams: any[] }) => {
     plugins: { legend: { display: false } }
   };
 
-  // 2. Engine Radar Chart
-  const manufacturers = ['Mercedes', 'Ferrari', 'Honda RBPT', 'Renault', 'Audi'];
-  const pEng = getEngineStats(playerEngine);
-  const rEng = getEngineStats(rivalEngine);
-
-  const engineRadarData = {
-    labels: ['Peak HP', 'Deployment', 'Reliability', 'Fuel efficiency', 'Expected ceiling'],
-    datasets: [
-      {
-        label: playerTeam.name + ` (${playerEngine})`,
-        data: [pEng.hp, pEng.deploy, pEng.rel, pEng.fuel, pEng.expectedMax],
-        borderColor: HUB.accent,
-        backgroundColor: 'rgba(225, 6, 0, 0.2)',
-        borderWidth: 2,
-      },
-      {
-        label: rivalTeam.name + ` (${rivalEngine})`,
-        data: [rEng.hp, rEng.deploy, rEng.rel, rEng.fuel, rEng.expectedMax],
-        borderColor: 'rgba(255,255,255,0.5)',
-        backgroundColor: 'rgba(255,255,255,0.05)',
-        borderWidth: 2,
-        borderDash: [5, 5]
-      }
-    ]
-  };
   const radarOptions: any = {
     responsive: true,
     maintainAspectRatio: false,
@@ -221,7 +195,7 @@ const PerformanceAnalytics = ({ allTeams }: { allTeams: any[] }) => {
 
   // Build actual data — only for rounds we have completed
   const actualData: { round: number; label: string; actual: number }[] = [];
-  let runningProj = playerTeam.carPerformance ?? 80;
+  const runningProj = playerTeam.carPerformance ?? 80;
 
   sortedHistory.forEach((race: any) => {
     const actual = calculateActualPerformance(playerTeam.name, race);
@@ -321,22 +295,16 @@ const PerformanceAnalytics = ({ allTeams }: { allTeams: any[] }) => {
   return (
     <div style={{ paddingBottom: '80px', maxWidth: '1400px', margin: '0 auto' }}>
       
-      {/* Header */}
-      <div style={{ marginBottom: '32px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          {pageTitle('Teams')}
-          {pageSubtitle(completedRaces < 3 
-            ? 'Pre-season car ratings and grid estimates.'
-            : `Projected and actual pace across ${completedRaces} races.`)}
-        </div>
-        <div style={{ display: 'flex', gap: '16px' }}>
-          <div style={statCell()}>{statLabel('Races logged')}<span style={{fontFamily:HUB.fontMono, fontVariantNumeric:'tabular-nums', color:HUB.textPrimary, fontSize:'18px', fontWeight: 400}}>{completedRaces}</span></div>
-          <div style={statCell()}>
+      <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+        <p style={{ margin: 0, fontSize: '13px', color: HUB.textMuted }}>{completedRaces < 3 ? 'Pre-season car ratings and grid estimates.' : `Projected and actual pace across ${completedRaces} races.`}</p>
+        <div style={{ display: 'flex', gap: '12px' }}>
+          <div style={statCell({ padding: '8px 12px' })}>{statLabel('Races logged')}<span style={{fontFamily:HUB.fontMono, fontVariantNumeric:'tabular-nums', color:HUB.textPrimary, fontSize:'16px'}}>{completedRaces}</span></div>
+          <div style={statCell({ padding: '8px 12px' })}>
             {statLabel('Compare against')}
-            <select 
-              value={comparisonTeam} 
+            <select
+              value={comparisonTeam}
               onChange={(e) => setComparisonTeam(e.target.value)}
-              style={{ background: 'transparent', border: 'none', color: HUB.textPrimary, fontSize: '14px', fontWeight: 400, fontFamily: "'Formula1-Bold', sans-serif", outline: 'none', cursor: 'pointer' }}
+              style={{ background: 'transparent', border: 'none', color: HUB.textPrimary, fontSize: '14px', fontFamily: HUB.fontBold, outline: 'none', cursor: 'pointer' }}
             >
               {allTeams.filter(t => t.name !== playerTeam.name).map(t => (
                 <option key={t.name} value={t.name} style={{ background: HUB.bg, color: HUB.textPrimary }}>{t.name}</option>
@@ -384,30 +352,13 @@ const PerformanceAnalytics = ({ allTeams }: { allTeams: any[] }) => {
             </div>
           </div>
 
-          <div style={{ ...glassCard({ padding: '24px' }) }}>
-             <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: "'Formula1-Bold', sans-serif", color: HUB.textPrimary, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Target size={16} strokeWidth={1.5} color={HUB.textMuted} /> Development trajectory</h3>
-             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Current base OVR</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>{playerTeam.carPerformance}</span></div>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Projected ceiling</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>{Math.round(playerTeam.carPerformance + (playerTeam.budget / 10))}</span></div>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Confidence interval</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: "'Formula1-Bold', sans-serif" }}>87%</span></div>
-             </div>
-          </div>
-
         </div>
 
         {/* --- CAR ATTRIBUTES RADAR --- */}
-        <div style={{ gridColumn: 'span 6', ...glassCard({ padding: '24px' }) }}>
+        <div style={{ gridColumn: 'span 12', ...glassCard({ padding: '24px' }) }}>
            <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: "'Formula1-Bold', sans-serif", color: HUB.textPrimary, margin: '0 0 24px', display: 'flex', alignItems: 'center', gap: '8px' }}><Crosshair size={16} strokeWidth={1.5} color={HUB.textMuted} /> Car profile vs {rivalTeam.name}</h3>
            <div style={{ height: '300px' }}>
               <Radar data={attrRadarData} options={radarOptions} />
-           </div>
-        </div>
-
-        {/* --- POWER UNIT RADAR --- */}
-        <div style={{ gridColumn: 'span 6', ...glassCard({ padding: '24px' }) }}>
-           <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: "'Formula1-Bold', sans-serif", color: HUB.textPrimary, margin: '0 0 24px', display: 'flex', alignItems: 'center', gap: '8px' }}><Zap size={16} strokeWidth={1.5} color={HUB.textMuted} /> Power unit</h3>
-           <div style={{ height: '300px' }}>
-              <Radar data={engineRadarData} options={radarOptions} />
            </div>
         </div>
 
@@ -561,63 +512,38 @@ const PerformanceAnalytics = ({ allTeams }: { allTeams: any[] }) => {
           )}
         </div>
 
-        {/* --- GRID LINEUPS --- */}
-        <div style={{ gridColumn: 'span 12', ...glassCard({ padding: '24px' }), marginTop: '24px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: "'Formula1-Bold', sans-serif", color: HUB.textPrimary, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}><Users size={16} strokeWidth={1.5} color={HUB.textMuted} /> 2026 constructor grid</h3>
-            <span style={{ fontSize: '12px', color: HUB.textMuted }}>Weighted rating model</span>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '16px' }}>
-            {allTeams.map(team => {
-              const bd: any = computeTeamBreakdown(team);
-              const isPlayerTeam = team.name === playerTeam.name;
-              const barColor = isPlayerTeam ? HUB.accent : 'rgba(237,237,237,0.5)';
-              const attrs = [
-                { label: 'Car perf', value: bd.carPerf, color: barColor },
-                { label: 'Aero', value: bd.aero, color: barColor },
-                { label: 'Mech. grip', value: bd.mechanicalGrip, color: barColor },
-                { label: 'Reliability', value: bd.reliability, color: barColor },
-                { label: 'Driver pair', value: bd.driverPair, color: barColor },
-                { label: 'Dev. rate', value: bd.devRate, color: barColor },
-                { label: 'Team ops', value: bd.teamOps, color: barColor },
-              ];
-              const ovrColor = HUB.textPrimary;
-              return (
-                <div key={team.name} style={{ background: HUB.raised, borderRadius: '14px', border: `1px solid ${isPlayerTeam ? 'rgba(225,6,0,0.4)' : HUB.border}`, overflow: 'hidden' }}>
-                  {/* Header */}
-                  <div style={{ padding: '12px 16px', borderBottom: `1px solid ${HUB.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ fontFamily: HUB.fontBold, fontSize: '14px', color: HUB.textPrimary }}>{team.name}</div>
-                      <div style={{ fontSize: '11px', color: HUB.textMuted, marginTop: '2px' }}>
-                        {team.drivers?.map((d: any) => d.name.split(' ').pop()).join(' / ') || 'No drivers'}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontFamily: HUB.fontMono, fontSize: '22px', fontWeight: 400, color: ovrColor, lineHeight: 1 }}>{bd.overall}</div>
-                      <div style={{ fontSize: '11px', color: HUB.textMuted }}>OVR</div>
-                    </div>
-                  </div>
-
-                  {/* Attribute Bars */}
-                  <div style={{ padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {attrs.map(attr => (
-                      <div key={attr.label} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '11px', color: HUB.textMuted, width: '72px', flexShrink: 0, fontFamily: HUB.fontRegular }}>{attr.label}</span>
-                        <div style={{ flex: 1, height: '4px', background: 'rgba(237,237,237,0.08)', borderRadius: '2px', overflow: 'hidden' }}>
-                          <div style={{ width: `${((attr.value - 55) / (99 - 55)) * 100}%`, height: '100%', background: attr.color, borderRadius: '2px', transition: `width 400ms ${HUB.ease}` }} />
-                        </div>
-                        <span style={{ fontSize: '11px', fontFamily: HUB.fontMono, color: HUB.textPrimary, width: '24px', textAlign: 'right', flexShrink: 0 }}>{attr.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
       </div>
+    </div>
+  );
+};
+
+const TeamsScreen = ({ allTeams }: { allTeams: any[] }) => {
+  const s = state as any;
+  const view = buildTeamsView(s);
+  const [tab, setTab] = useState<'paddock' | 'pace'>('paddock');
+  const firstRival = view.teams.find((t) => t.threat === 'rival')?.name || view.teams.find((t) => !t.isPlayer)?.name || s.team.name;
+  const [selected, setSelected] = useState<string>(firstRival);
+  // Pace analysis compares against the team picked in the paddock (never against ourselves).
+  const rival = selected !== s.team.name ? selected : firstRival;
+  const subtitle = view.started
+    ? `Round ${view.champ.completed} of ${view.champ.totalRounds}. Pick a team for its scouting report.`
+    : 'Pre-season. Pick a team to scout its car and lineup.';
+
+  return (
+    <div style={{ paddingBottom: '80px', maxWidth: '1400px', margin: '0 auto' }}>
+      <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px', flexWrap: 'wrap' }}>
+        <div>
+          {pageTitle('Teams')}
+          {pageSubtitle(subtitle)}
+        </div>
+        <div className="tp-tabs" role="tablist" aria-label="Teams views">
+          <button type="button" role="tab" aria-selected={tab === 'paddock'} className={tab === 'paddock' ? 'is-on' : ''} onClick={() => setTab('paddock')}><LayoutGrid size={14} /> Paddock</button>
+          <button type="button" role="tab" aria-selected={tab === 'pace'} className={tab === 'pace' ? 'is-on' : ''} onClick={() => setTab('pace')}><Gauge size={14} /> Pace analysis</button>
+        </div>
+      </div>
+      {tab === 'paddock'
+        ? <TeamsPaddock appState={s} teams={view.teams} started={view.started} selected={selected} onSelect={setSelected} />
+        : <PerformanceAnalytics allTeams={allTeams} comparisonTeam={rival} setComparisonTeam={setSelected} />}
     </div>
   );
 };
@@ -630,5 +556,5 @@ export const renderTeams = (root: HTMLElement) => {
   }
   
   const allTeams = [s.team, ...(s.aiTeams || [])].sort((a, b) => b.carPerformance - a.carPerformance);
-  mountLayout(root, 'teams', <PerformanceAnalytics allTeams={allTeams} />, () => renderTeams(root));
+  mountLayout(root, 'teams', <TeamsScreen allTeams={allTeams} />, () => renderTeams(root));
 };

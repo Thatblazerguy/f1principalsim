@@ -5,14 +5,16 @@ import {
   LayoutDashboard, Flag, Wrench, Users, Activity,
   Bell, FastForward, FolderOpen, ShoppingCart, Star,
   Trophy, CalendarDays, DollarSign, GraduationCap, History,
-  Menu, MoreHorizontal, X, Crosshair, Shield, Sun, Moon, Building2
+  Menu, MoreHorizontal, X, Shield, Sun, Moon, Building2, ChevronRight, Radio
 } from 'lucide-react';
+import { resolveNextAction } from '../game/weekend/nextAction.js';
+import { WEEKEND_STATE_EVENT, requestWeekendSession, type WeekendViewState } from './weekend/weekendBridge.ts';
 import { state } from '../state.js';
 import { getTrackPath } from '../data/realTrackLayouts.js';
-import { canSimulateNextDay, simulateNextDay, getRoundRaceDay, formatSeasonDate } from '../utils/seasonTimeline.js';
+import { canSimulateNextDay, simulateNextDay, formatSeasonDate } from '../utils/seasonTimeline.js';
 import { syncGame } from '../lib/supabaseApi.js';
 import { motion, AnimatePresence } from 'framer-motion';
-import { PageTransition, AnimatedNumber, microTransition } from './ui/motion.tsx';
+import { PageTransition, AnimatedNumber } from './ui/motion.tsx';
 import { CommandPalette, CommandPaletteTrigger } from './CommandPalette.tsx';
 import { SeasonSimulator, type AdvanceRequest } from './season/SeasonSimulator.tsx';
 import { AwardAnnouncementHost } from './awards/AwardsUI.tsx';
@@ -325,9 +327,48 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
     else await renderScreen(activeScreen);
   };
   const enterWeekend = () => { void renderScreen('weekend'); };
-  const seasonOver = state.season.round > totalRounds;
-  const advanceLabel = seasonOver ? 'Plan offseason' : canAdvance ? 'Advance time' : 'Race weekend';
-  const onAdvanceClick = () => (seasonOver ? renderScreen('weekend') : openSim());
+
+  // ── Next action: the bottom bar's one primary button ──
+  // game/weekend/nextAction.js reads the save; the weekend screen reports
+  // what it shows so the button never offers to go where the player is.
+  const [wkView, setWkView] = useState<WeekendViewState>({ view: null, sessionId: null, sig: '' });
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail as WeekendViewState;
+      setWkView((p) => (p.view === d.view && p.sessionId === d.sessionId && p.sig === d.sig ? p : d));
+    };
+    window.addEventListener(WEEKEND_STATE_EVENT, on);
+    return () => window.removeEventListener(WEEKEND_STATE_EVENT, on);
+  }, []);
+  const nextAction = resolveNextAction(state, activeScreen === 'weekend' ? { screen: 'weekend', view: wkView.view, sessionId: wkView.sessionId } : {});
+  const onNextAction = async () => {
+    setIsDrawerOpen(false);
+    switch (nextAction.kind) {
+      case 'offseason': await renderScreen('weekend'); return;
+      case 'advance':
+      case 'nextWeekend': if (canAdvance) openSim({ mode: 'race' }); else await renderScreen('weekend'); return;
+      case 'session': case 'strategy': case 'resume':
+        requestWeekendSession(nextAction.sessionId!, activeScreen === 'weekend');
+        if (activeScreen !== 'weekend') await renderScreen('weekend');
+        return;
+      default: return;
+    }
+  };
+  const NextIcon = nextAction.kind === 'resume' ? Radio : nextAction.kind === 'strategy' ? Flag : nextAction.kind === 'advance' || nextAction.kind === 'nextWeekend' ? FastForward : ChevronRight;
+  const nextButton = (extra: React.CSSProperties = {}) => (
+    <motion.button
+      key={nextAction.label}
+      type="button"
+      onClick={() => void onNextAction()}
+      disabled={Boolean(nextAction.disabled)}
+      initial={{ opacity: 0.4, y: 2 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      whileTap={nextAction.disabled ? undefined : { scale: 0.98 }}
+      className={btnClass(nextAction.disabled ? 'secondary' : 'primary')}
+      style={btn(nextAction.disabled ? 'secondary' : 'primary', 'md', { minWidth: '232px', justifyContent: 'center', cursor: nextAction.disabled ? 'default' : 'pointer', opacity: nextAction.disabled ? 0.75 : 1, ...extra })}
+    >{nextAction.label} <NextIcon size={16} strokeWidth={1.5} /></motion.button>
+  );
 
   // Save, then show every career (device and cloud) to switch or start another.
   const openSaves = async () => {
@@ -342,7 +383,6 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
   };
 
   let prevGroup: string | null = 'NONE';
-  const isRaceOrDashboard = activeScreen === 'dashboard' || activeScreen === 'weekend';
 
   return (
     <div style={{fontFamily:HUB.fontSans, backgroundColor:HUB.bg, color:HUB.textPrimary, minHeight:'calc(100*var(--vh))'}}>
@@ -463,13 +503,6 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
           >
             <FolderOpen size={16} strokeWidth={1.5}/> Saves
           </button>
-          <motion.button 
-            onClick={() => { setIsDrawerOpen(false); void onAdvanceClick(); }}
-            whileTap={{ scale: 0.98 }}
-            transition={microTransition}
-            className={btnClass('primary', 'show-on-mobile')}
-            style={btn('primary', 'md', { width: '100%', marginTop: '8px' })}
-          >{advanceLabel} <FastForward size={16} strokeWidth={1.5}/></motion.button>
         </div>
       </aside>
 
@@ -550,19 +583,14 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
             >{item.icon}</button>
           ))}
         </div>
-        <div style={{display:'flex', alignItems:'center', gap:'20px'}}>
-          <div style={{textAlign:'right'}}>
-            <p style={{fontSize:'12px', color:HUB.textFaint, margin:0, fontFamily:HUB.fontRegular}}>Next race in</p>
-            <p style={{fontSize:'13px', color:HUB.textPrimary, margin:0, fontFamily:HUB.fontMono, fontVariantNumeric:'tabular-nums'}}>
-              {Math.max(0, getRoundRaceDay(state.season.round) - (state.season.currentDay || 1))} days
+        <div style={{display:'flex', alignItems:'center', gap:'20px', minWidth:0}}>
+          <div style={{textAlign:'right', minWidth:0}} aria-live="polite">
+            <p style={{fontSize:'12px', color:HUB.textFaint, margin:0, fontFamily:HUB.fontRegular}}>{nextAction.kicker}</p>
+            <p style={{fontSize:'13px', color:HUB.textPrimary, margin:0, fontFamily:HUB.fontMono, fontVariantNumeric:'tabular-nums', whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis', maxWidth:'38vw'}}>
+              {nextAction.detail}
             </p>
           </div>
-          <button onClick={() => void onAdvanceClick()}
-            className={btnClass('primary')}
-            style={btn('primary', 'md')}
-            aria-haspopup="dialog"
-            title={seasonOver ? undefined : 'Open the season clock'}
-          >{advanceLabel} <FastForward size={16} strokeWidth={1.5}/></button>
+          {nextButton()}
         </div>
       </div>
 
@@ -604,32 +632,13 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
         </button>
       </div>
 
-      {/* ── Floating Action Button (Mobile) ── */}
-      {isRaceOrDashboard && (
-        <button
-          className="show-on-mobile"
-          style={{
-            position: 'fixed',
-            bottom: '88px',
-            right: '16px',
-            width: '56px',
-            height: '56px',
-            borderRadius: '50%',
-            backgroundColor: HUB.accent,
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            border: 'none',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
-            zIndex: 39,
-            cursor: 'pointer'
-          }}
-          onClick={() => handleNav('weekend')}
-        >
-          <Crosshair size={24} />
-        </button>
-      )}
+      {/* ── Next action (Mobile): sits on the tab bar ── */}
+      <div className="show-on-mobile" style={{
+        position:'fixed', bottom:'72px', left:0, right:0, zIndex:39, padding:'8px 16px',
+        background:'rgba(var(--bg-rgb),0.9)', borderTop:`1px solid ${HUB.border}`,
+      }}>
+        {nextButton({ width: '100%', minWidth: 0 })}
+      </div>
 
       <CommandPalette activeScreen={activeScreen} appRoot={appRoot} navItems={navItems.filter(Boolean) as any}
         onNav={handleNav} onSkipToRaceDay={handleSimulate} onSimulate={onSimulate} onOpenSaves={openSaves} />

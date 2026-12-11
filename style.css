@@ -2897,7 +2897,7 @@ input:not([type="checkbox"]), select {
   #app main, #hub-layout-root main {
     margin-left: 0 !important;
     padding-top: 64px !important;
-    padding-bottom: 72px !important;
+    padding-bottom: 136px !important; /* tab bar + next-action strip */
     padding-left: 16px !important;
     padding-right: 16px !important;
   }

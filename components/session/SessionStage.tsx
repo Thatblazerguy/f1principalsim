@@ -3,7 +3,7 @@ import { Lock, History } from 'lucide-react';
 import { syncGame } from '../../lib/supabaseApi.js';
 import { skipSession } from '../../game/weekend/weekendState.js';
 import {
-  beginPractice, finishPractice, beginQualifying, runQualiStage, confirmQualiStage,
+  beginPractice, finishPractice, beginQualifying, runQualiStage, decideQualiRun, confirmQualiStage,
   beginRace, createRaceSim, saveRaceProgress, finishSprint, raceLapsFor,
 } from '../../game/weekend/sessionRunner.js';
 import { sessionDef, sessionsFor, WEEKEND_FORMATS } from '../../game/weekend/regulations.js';
@@ -30,7 +30,7 @@ import { Panel, carCode, fmtLap } from './kit.tsx';
 
 const SAVE_EVERY_MS = 8000;
 
-export function SessionStage({ s, ctx, session, sessions, weather, objectives, defaultObjective, onChanged, onStatus, onContinue, onShowResults, onStartGrandPrix, onGrandPrixFinish, onPlansSynced, onOpenSetup }: any) {
+export function SessionStage({ s, ctx, session, sessions, weather, objectives, defaultObjective, onChanged, onStatus, onShowResults, onStartGrandPrix, onGrandPrixFinish, onPlansSynced, onOpenSetup }: any) {
   const [busy, setBusy] = useState(false);
   const [, bump] = useState(0);
   const simRef = useRef<{ key: string; sim: any } | null>(null);
@@ -64,9 +64,8 @@ export function SessionStage({ s, ctx, session, sessions, weather, objectives, d
   };
 
   // ── Completed: results ──────────────────────────────────────────────
+  // The next session is one click away in the hub's bottom bar, not repeated here.
   if (session.status === 'completed') {
-    const idx = sessions.findIndex((x: any) => x.id === session.id);
-    const next = sessions.slice(idx + 1).find((x: any) => x.status !== 'completed');
     return (
       <SessionResults
         key={session.id}
@@ -74,8 +73,6 @@ export function SessionStage({ s, ctx, session, sessions, weather, objectives, d
         result={rec?.result || null}
         skipped={Boolean(rec?.skipped)}
         playerTeam={s.team?.name}
-        onContinue={next ? onContinue : null}
-        continueLabel={next ? (sessionDef(next.id)?.kind === 'race' || next.id === 'SPRINT' ? `Continue to the ${next.id === 'SPRINT' ? 'sprint' : 'race'} strategy room` : `Continue to ${next.label}`) : undefined}
       />
     );
   }
@@ -113,6 +110,7 @@ export function SessionStage({ s, ctx, session, sessions, weather, objectives, d
         s={s} ctx={ctx} session={session} weather={weather} busy={busy}
         onBegin={() => act(() => beginQualifying(s, ctx, session.id), `${session.label} under way. Parc fermé: the setup is locked.`)}
         onRunStage={(plans: any) => act(() => runQualiStage(s, ctx, session.id, plans))}
+        onDecide={(name: string, d: any) => act(() => decideQualiRun(s, ctx, session.id, name, d), d?.extra != null ? `${name} sent out for another run.` : d?.choice === 'retry' ? `${name} sent out again.` : d?.choice === 'stay' ? `${name} stays in the garage.` : `${name} sticks to the plan.`)}
         onConfirm={() => act(() => confirmQualiStage(s, ctx, session.id), (r: any) => {
           if (!r?.done) return '';
           const ours = r.grid.map((g: any, i: number) => ({ g, i })).filter(({ g }: any) => g.team?.isPlayerTeam).map(({ g, i }: any) => `${carCode(g.driver.name)} P${i + 1}`).join(', ');

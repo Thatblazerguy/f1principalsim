@@ -21,8 +21,6 @@ import {
   getRoundRaceDay,
   getDaysUntilRound,
   formatSeasonDate,
-  simulateNextDay,
-  canSimulateNextDay,
   getPendingUpgradeForPart,
   getNextUpgradeAvailability
 } from "../utils/seasonTimeline.js";
@@ -37,6 +35,7 @@ import { GrandPrixSummary } from "../components/strategy/GrandPrixSummary.tsx";
 import { StrategyReviewPanel } from "../components/weekend/StrategyReviewPanel.tsx";
 import { EngineerDesk } from "../components/engineer/EngineerDesk.tsx";
 import { RaceDebriefPanel } from "../components/engineer/RaceDebriefPanel.tsx";
+import { WEEKEND_OPEN_EVENT, publishWeekendState, takePendingWeekendSession, type WeekendViewState } from "../components/weekend/weekendBridge.ts";
 import { buildPrediction } from "../game/strategy/strategyReview.js";
 import { requestWhatIf } from "../game/strategy/strategyClient.js";
 import { recordStrategyReviews } from "../lib/strategyLog.js";
@@ -46,7 +45,7 @@ export { RACE_OBJECTIVES };
 import { ObjectiveCardsList, FinishDistributionBar } from '../components/ui/ObjectiveCards.tsx';
 
 import { mountLayout, HUB, glassCard, statCell, statLabel, statValue, btn, btnClass, sectionLabel, pageTitle, pageSubtitle, pill } from '../components/HubLayout.tsx';
-import { RefreshCw, CloudRain, Sun, Wind, ChevronRight, Activity, Award, ShieldAlert, Cpu, CheckCircle, AlertTriangle, MessageSquare, Flag, ArrowUpRight, ArrowDownRight, Minus, Timer, Zap, DollarSign } from "lucide-react";
+import { RefreshCw, CloudRain, Sun, Wind, Activity, Award, ShieldAlert, Cpu, CheckCircle, AlertTriangle, MessageSquare, Flag, ArrowUpRight, ArrowDownRight, Minus, Timer, Zap, DollarSign } from "lucide-react";
 import { motion, AnimatePresence } from 'framer-motion';
 import { SlideUp, PageTransition } from '../components/ui/motion.tsx';
 import { DetailedRaceReport } from "../components/ui/DetailedRaceReport.tsx";
@@ -136,7 +135,6 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
   const raceDateLabel = round ? formatSeasonDate(s.season.year || 1, raceDay!) : "";
   const daysUntilRace = round ? getDaysUntilRound(round.round, currentDay) : 0;
   const raceWindowOpen = Boolean(round) && daysUntilRace === 0;
-  const canAdvanceDay = canSimulateNextDay(s);
   const activeDrivers = getActiveDrivers(s.team!);
   const teams = [
     // Flagged so the sim applies the player's engineering upgrades to this copy of the team.
@@ -271,20 +269,6 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     }
   }, [weekendProgress?.raceComplete, weekendProgress?.finalClassification]);
 
-  const advanceDay = async () => {
-    const tick = simulateNextDay(state);
-    if (!tick.advanced) return;
-    await syncGame();
-    const completedText = tick.completedUpgrades.length
-      ? ` Upgrade complete: ${tick.completedUpgrades.map((entry: any) => entry.part).join(", ")}.`
-      : "";
-    const completedFacilities = tick.completedFacilities || [];
-    const facilityText = completedFacilities.length
-      ? ` Facility complete: ${completedFacilities.map((entry: any) => entry.name).join(", ")}.`
-      : "";
-    renderWeekend(root, `Advanced to Day ${s.season.currentDay}.${completedText}${facilityText}`);
-  };
-
   // Sprint weekends (calendar flag + the season's sprint setting)
   const sprintWeekend = Boolean(round?.sprint) && s.season.rules?.sprints !== false;
 
@@ -322,6 +306,23 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     }
     openSession('RACE');
   };
+
+  // ── Bottom bar bridge (components/weekend/weekendBridge.ts) ──
+  // The hub's bottom bar holds the weekend's one "next" button: it asks this
+  // screen to open a session, and reads back what this screen shows.
+  const openFromBar = (id: string) => (id === 'RACE' ? openGrandPrix() : openSession(id));
+  const openFromBarRef = useRef(openFromBar);
+  openFromBarRef.current = openFromBar;
+  const barState = useRef<WeekendViewState>({ view: null, sessionId: null, sig: '' });
+  useEffect(() => {
+    const pendingId = takePendingWeekendSession();
+    if (pendingId) openFromBarRef.current(pendingId);
+    const on = (e: Event) => openFromBarRef.current((e as CustomEvent).detail?.sessionId);
+    window.addEventListener(WEEKEND_OPEN_EVENT, on);
+    return () => window.removeEventListener(WEEKEND_OPEN_EVENT, on);
+  }, []);
+  useEffect(() => { publishWeekendState(barState.current); });
+  useEffect(() => () => publishWeekendState({ view: null, sessionId: null, sig: '' }), []);
 
   /**
    * Start the Grand Prix with the strategies confirmed in the Race Strategy
@@ -513,6 +514,11 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     || [...session.sessions].reverse().find((x: any) => x.status === 'completed') || null;
   const hasResults = Boolean(resultsData || s.previousWeekend);
   const activeView: WeekendView = view === 'session' && (!raceWindowOpen || raceAlreadyRun) ? (resultsData ? 'results' : 'overview') : view === 'results' && !hasResults ? 'overview' : (view === 'prep' || view === 'engineer') && raceAlreadyRun ? 'overview' : view;
+  barState.current = {
+    view: activeView,
+    sessionId: activeView === 'session' ? shownSession?.id ?? null : null,
+    sig: `${s.season.round}:${s.season.currentDay}:${session.sessions.map((x: any) => x.status).join(',')}`,
+  };
   const engineerCtx = {
     ourTeam: teams[0], teams, track: round, appState: s, weekendContext: weekendProgress?.weekendContext || null,
     isWet: Boolean(weekendProgress?.isWet ?? raceWeekend?.weather?.isWet),
@@ -544,10 +550,9 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
         round={round} intel={intel} year={s.season.year || 1} totalRounds={totalRounds}
         raceDateLabel={raceDateLabel} daysUntilRace={daysUntilRace} weather={raceWeekend?.weather}
         session={session} view={activeView} setView={setView} hasResults={hasResults}
-        loading={loading} canAdvanceDay={canAdvanceDay}
+        loading={loading}
         onOpenSession={openSession} activeSessionId={activeView === 'session' ? shownSession?.id ?? null : null}
-        onGrandPrix={openGrandPrix}
-        onAdvanceDay={advanceDay} statusMessage={statusMessage}
+        statusMessage={statusMessage}
       />
 
       <AnimatePresence mode="wait" initial={false}>
@@ -584,8 +589,6 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
                       ? 'The race strategy room is open. Plans locked here and plans set there are the same plan: changes in either place show in both.'
                       : 'Locked plans are shared with the race strategy room, which opens after qualifying with pit windows, safety-car calls and race management.'}
                 </p>
-                {roomOpen && !raceLive && <button type="button" className="wk-syncbar-btn" onClick={openGrandPrix}>Open race strategy room<ChevronRight size={14} strokeWidth={1.75} /></button>}
-                {raceLive && <button type="button" className="wk-syncbar-btn" onClick={() => openSession('RACE')}>Back to the race<ChevronRight size={14} strokeWidth={1.75} /></button>}
               </div>
             );
           })()}
@@ -685,7 +688,6 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
               s={s} ctx={weekendCtx} session={shownSession} sessions={session.sessions} weather={raceWeekend?.weather}
               onChanged={() => setWeekendTick((n) => n + 1)}
               onStatus={(m: string) => { if (m) setStatusMessage(m); }}
-              onContinue={() => { setSessionView(null); window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); }}
               onShowResults={(id: string) => { setSessionView(id); window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' }); }}
               objectives={raceWeekend?.objectives || []}
               defaultObjective={briefingSelectedObjective}

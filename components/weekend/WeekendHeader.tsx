@@ -1,7 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Activity, Timer, Zap, Flag, Check, Lock, CalendarClock, CloudRain, Sun, LayoutGrid, SlidersHorizontal, ListOrdered, Headphones, Radio, ChevronRight } from 'lucide-react';
-import { btn, btnClass } from '../HubLayout.tsx';
+import { Activity, Timer, Zap, Flag, Check, Lock, CalendarClock, CloudRain, Sun, LayoutGrid, SlidersHorizontal, ListOrdered, Headphones, Radio } from 'lucide-react';
 import { CircuitThumb } from './CircuitMap.tsx';
 
 export type WeekendView = 'overview' | 'prep' | 'engineer' | 'session' | 'results';
@@ -10,11 +9,9 @@ const STEP_ICON: Record<string, any> = { practice: Activity, qualifying: Timer, 
 
 export function WeekendHeader({
   round, intel, year, totalRounds, raceDateLabel, daysUntilRace, weather, session, view, setView, hasResults,
-  loading, canAdvanceDay, onOpenSession, activeSessionId = null, onGrandPrix, onAdvanceDay, statusMessage,
+  loading, onOpenSession, activeSessionId = null, statusMessage,
 }: any) {
-  // The next session to run (available or in progress); a race opens on its strategy room
-  const nextSession = session.nextSession || null;
-  const raceNext = (nextSession?.id === 'RACE' || nextSession?.id === 'SPRINT') && nextSession.status !== 'in_progress';
+  // The weekend's "what's next" button lives in the hub's bottom bar (game/weekend/nextAction.js)
   const views: { id: WeekendView; label: string; icon: any; hidden?: boolean }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutGrid },
     { id: 'prep', label: 'Setup and strategy', icon: SlidersHorizontal, hidden: session.raceDone },
@@ -89,22 +86,6 @@ export function WeekendHeader({
           })}
         </ol>
 
-        <div className="wk-actions">
-          {!session.live && !session.raceDone ? (
-            <button type="button" className={btnClass('primary')} style={btn('primary', 'md')} onClick={onAdvanceDay} disabled={!canAdvanceDay || loading}>
-              <CalendarClock size={16} strokeWidth={1.5} />Simulate 1 day
-            </button>
-          ) : session.raceDone || !nextSession || (view === 'session' && activeSessionId === nextSession.id) ? null : raceNext ? (
-            <button type="button" className={btnClass('primary')} style={btn('primary', 'md')} onClick={nextSession.id === 'RACE' ? onGrandPrix : () => onOpenSession?.(null)} disabled={loading}>
-              <Flag size={16} strokeWidth={1.5} />{nextSession.id === 'RACE' ? 'Grand Prix strategy room' : 'Sprint strategy room'}
-            </button>
-          ) : (
-            <button type="button" className={btnClass('primary')} style={btn('primary', 'md')} onClick={() => onOpenSession?.(null)} disabled={loading}>
-              {nextSession.status === 'in_progress' ? <Radio size={16} strokeWidth={1.5} /> : <ChevronRight size={16} strokeWidth={1.5} />}
-              {nextSession.status === 'in_progress' ? `Resume ${nextSession.short}` : `Go to ${nextSession.short}`}
-            </button>
-          )}
-        </div>
       </div>
 
       {(statusMessage || loading) && (

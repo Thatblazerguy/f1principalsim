@@ -10,10 +10,10 @@ import { syncStandingsFromHistory } from '../../utils/championshipModel.js';
 import { REGULATIONS, knockoutPlan, sprintLapsFor, weekendFormatFor } from './regulations.js';
 import { ensureWeekend, weekendSessions, startSession, completeSession, skipSession, currentSession, isParcFerme } from './weekendState.js';
 import {
-  beginPractice, finishPractice, beginQualifying, runQualiStage, confirmQualiStage, planQualiStage,
+  beginPractice, finishPractice, beginQualifying, runQualiStage, decideQualiRun, confirmQualiStage, planQualiStage,
   beginRace, createRaceSim, saveRaceProgress, finishSprint, raceLapsFor,
 } from './sessionRunner.js';
-import { stageAdvice } from './qualifyingSession.js';
+import { stageAdvice, runOutlook } from './qualifyingSession.js';
 import { ensureSetupLab } from '../setup/setupLab.js';
 
 const bahrain = calendar.find((t) => t.name === 'Bahrain Grand Prix');
@@ -193,4 +193,132 @@ test('older saves map onto sessions without losing the grid', () => {
   assert.ok(wp.sprintGrid, 'legacy grid serves the sprint');
   assert.equal(currentSession(wp, { raceWindowOpen: true }).id, 'SPRINT');
   assert.equal(wp.practiceComplete, true);
+});
+
+// ─── Qualifying runs and retries ─────────────────────────────────────────────
+
+function readyForQuali(round, seed) {
+  const ctx = career(round);
+  ctx.wp.qualiSeed = seed;
+  ['FP1', 'FP2', 'FP3'].forEach((id) => skipSession(ctx.wp, id));
+  return ctx;
+}
+
+/** First Q1 (seed, stage, player row, decision) where one of our laps fails, matching `want`. */
+function findFailedLap(want, seeds = 400) {
+  for (let seed = 1; seed <= seeds; seed++) {
+    const ctx = readyForQuali(bahrain, seed);
+    beginQualifying(state, ctx, 'Q');
+    const st = runQualiStage(state, ctx, 'Q', {});
+    for (const row of st.rows.filter((r) => r.isPlayer)) {
+      const d = row.decisions.find(want);
+      if (d) return { ctx, st, row, d };
+    }
+  }
+  return null;
+}
+
+const lapKey = (x) => JSON.stringify([x.release, x.flyStart, x.flyEnd, x.time, x.valid, x.failure]);
+
+test('qualifying: run counts vary, never exceed the caps, and tyre sets carry across stages', () => {
+  const counts = new Set();
+  for (let seed = 1; seed <= 12; seed++) {
+    const ctx = readyForQuali(bahrain, seed);
+    beginQualifying(state, ctx, 'Q');
+    for (let i = 0; i < 3; i++) {
+      const st = runQualiStage(state, ctx, 'Q', {});
+      st.rows.forEach((r) => {
+        if (!r.isPlayer) counts.add(r.runs.length);
+        assert.ok(r.runs.length <= 4, 'at most four runs per car per stage');
+        assert.ok(r.runs.filter((x) => x.retry).length <= 2, 'at most two extra runs per stage');
+        r.runs.forEach((x) => assert.ok(x.flyStart <= st.minutes || x.failure === 'flag', 'a flying lap starts before the flag'));
+        r.runs.slice(1).forEach((x, k) => assert.ok(x.release >= r.runs[k].inEnd - 1e-9, 'one run at a time'));
+      });
+      confirmQualiStage(state, ctx, 'Q');
+    }
+    assert.equal(ctx.wp.grid.length, 22);
+  }
+  assert.ok(counts.has(1) && counts.has(2), 'AI teams make different run decisions');
+});
+
+test('qualifying: the player can plan one to three runs, limited by the clock', () => {
+  const ctx = readyForQuali(bahrain, 11);
+  beginQualifying(state, ctx, 'Q');
+  const [a, b] = ctx.teams[0].drivers.map((d) => d.name);
+  const adv = stageAdvice(planQualiStage(state, ctx, 'Q'), a, ctx.wp.sessions.Q.tyreSets[a]);
+  assert.ok(adv.maxRuns >= 2, 'Q1 allows at least two runs');
+  const st = runQualiStage(state, ctx, 'Q', { [a]: { runs: 1, release: 'late' }, [b]: { runs: 3, release: 'late' } });
+  const ra = st.rows.find((r) => r.name === a);
+  const rb = st.rows.find((r) => r.name === b);
+  assert.equal(ra.plan.runs, 1);
+  assert.equal(rb.plan.requested, 3);
+  assert.equal(rb.plan.runs, Math.min(3, adv.runsByTime), 'three runs only where the stage has the time');
+  // Two runs with a mid-stage final release still fit both runs (the banker isn't silently dropped)
+  const ctx2 = readyForQuali(bahrain, 12);
+  beginQualifying(state, ctx2, 'Q');
+  const st2 = runQualiStage(state, ctx2, 'Q', { [a]: { runs: 2, release: 'mid' }, [b]: { runs: 2, release: 'early' } });
+  st2.rows.filter((r) => r.isPlayer).forEach((r) => assert.equal(r.plan.runs, 2, `${r.name}: both runs fit`));
+  // Tyres: every run took a set; new ones are counted down
+  const start = ctx.wp.sessions.Q.stageInput.tyreStart[b];
+  const used = rb.runs.filter((x) => x.newSet && x.compound === 'Soft').length;
+  assert.equal(ctx.wp.sessions.Q.tyreSets[b].Soft, start.Soft - used);
+});
+
+test('qualifying: a failed lap offers a retry that replays the stage without changing earlier laps', () => {
+  const hit = findFailedLap((d) => d.possible);
+  assert.ok(hit, 'some seed has a failed lap with time to go again');
+  const { ctx, st, row, d } = hit;
+  assert.equal(d.choice, null, 'waiting for the player');
+  const out = runOutlook(st, row.name, d.minute);
+  assert.ok(out.completed >= 1);
+  const before = JSON.parse(JSON.stringify(st.rows));
+  const st2 = decideQualiRun(state, ctx, 'Q', row.name, { runIndex: d.runIndex, choice: 'retry' });
+  before.forEach((r) => {
+    const r2 = st2.rows.find((x) => x.name === r.name);
+    r.runs.filter((x) => x.flyEnd <= d.minute).forEach((x, k) => assert.equal(lapKey(r2.runs[k]), lapKey(x), `${r.name}'s lap before the call is unchanged`));
+  });
+  const row2 = st2.rows.find((r) => r.name === row.name);
+  assert.equal(row2.decisions.find((x) => x.runIndex === d.runIndex).choice, 'retry');
+  const retry = row2.runs.find((x) => x.kind === 'retry');
+  assert.ok(retry, 'the car went out again');
+  assert.ok(retry.release >= row2.runs[d.runIndex].inEnd, 'after the failed run came back in');
+  // Deciding the same lap twice changes nothing
+  const st3 = decideQualiRun(state, ctx, 'Q', row.name, { runIndex: d.runIndex, choice: 'stay' });
+  assert.deepEqual(st3.rows.find((r) => r.name === row.name).runs.map(lapKey), row2.runs.map(lapKey));
+  // The rest of qualifying still produces a full grid
+  confirmQualiStage(state, ctx, 'Q');
+  for (let i = 1; i < 3; i++) { runQualiStage(state, ctx, 'Q', {}); confirmQualiStage(state, ctx, 'Q'); }
+  assert.equal(ctx.wp.grid.length, 22);
+});
+
+test('qualifying: staying in ends the car\'s running; a retry is never granted without time', () => {
+  const hit = findFailedLap((d) => d.plannedLeft > 0);
+  assert.ok(hit, 'some seed fails a lap with a run still planned');
+  const { ctx, row, d } = hit;
+  const st2 = decideQualiRun(state, ctx, 'Q', row.name, { runIndex: d.runIndex, choice: 'stay' });
+  const row2 = st2.rows.find((r) => r.name === row.name);
+  assert.equal(row2.runs.length, d.runIndex + 1, 'no more runs after staying in');
+
+  const late = findFailedLap((d) => !d.possible && d.plannedLeft === 0);
+  assert.ok(late, 'some seed fails a lap with no time left');
+  const st3 = decideQualiRun(state, late.ctx, 'Q', late.row.name, { runIndex: late.d.runIndex, choice: 'retry' });
+  const row3 = st3.rows.find((r) => r.name === late.row.name);
+  assert.equal(row3.runs.length, late.row.runs.length, 'no run is added when the clock says no');
+  assert.equal(row3.decisions.find((x) => x.runIndex === late.d.runIndex).applied, 'stay');
+});
+
+test('sprint qualifying: every run is on a new set of the mandated compound', () => {
+  const ctx = career(miami);
+  ctx.wp.qualiSeed = 99;
+  skipSession(ctx.wp, 'FP1');
+  beginQualifying(state, ctx, 'SQ');
+  for (let i = 0; i < 3; i++) {
+    const st = runQualiStage(state, ctx, 'SQ', { });
+    st.rows.forEach((r) => r.runs.forEach((x) => {
+      assert.equal(x.newSet, true, `${r.name} ${st.stageId}: new set`);
+      assert.equal(x.compound, i < 2 ? 'Medium' : 'Soft');
+    }));
+    confirmQualiStage(state, ctx, 'SQ');
+  }
+  assert.equal(ctx.wp.sprintGrid.length, 22);
 });

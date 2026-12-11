@@ -185,7 +185,7 @@
 .srm-cmp-notes li::before { content: ''; position: absolute; left: 0; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--ses-purple); }
 
 /* ── Start bar ──────────────────────────────────────────────────────── */
-.srm-start { position: sticky; bottom: 12px; z-index: 6; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 14px 12px 18px; border-radius: 12px; background: var(--hub-surf); border: 1px solid var(--srm-line2); box-shadow: inset 4px 0 0 var(--ses-red), 0 12px 32px rgba(0, 0, 0, 0.35); }
+.srm-start { position: sticky; bottom: 84px; /* clears the hub's fixed 72px bottom bar */ z-index: 6; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 14px 12px 18px; border-radius: 12px; background: var(--hub-surf); border: 1px solid var(--srm-line2); box-shadow: inset 4px 0 0 var(--ses-red), 0 12px 32px rgba(0, 0, 0, 0.35); }
 .srm-objective { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--hub-t3); }
 .srm-objective span { display: flex; align-items: center; gap: 5px; }
 .srm-start-sum { flex: 1; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--hub-t2); min-width: 220px; }
@@ -240,3 +240,6 @@
 .srm-linkbtn { display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--hub-t1); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ses-red); }
 .srm-linkbtn:hover { color: var(--ses-red); }
 .srm-linkbtn:focus-visible { outline: 2px solid var(--ses-red); outline-offset: 2px; border-radius: 2px; }
+
+/* Phones: the tab bar plus the next-action strip sit at the bottom */
+@media (max-width: 767px) { .srm-start { bottom: 144px; } }

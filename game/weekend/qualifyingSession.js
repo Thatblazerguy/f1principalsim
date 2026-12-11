@@ -28,6 +28,25 @@ const QUALI_SIGMA_BASE = 0.12;
 const QUALI_SIGMA_PER_POINT = 0.006;
 const USED_SET_PENALTY = 0.32;
 const STAGE_BREAK_MIN = 7;
+/** Runs a team can plan per car per stage (an extra run only if time permits). */
+const MAX_PLANNED_RUNS = 3;
+/** Hard cap on runs per car per stage, retries included: no unlimited retries. */
+const MAX_RUNS_PER_STAGE = 4;
+/** Extra runs (retries after a failed lap, or one more run asked for) per car per stage. */
+const MAX_RETRIES = 2;
+/** A rushed turnaround after a failed lap: new tyres, no setup work (share of the normal turnaround). */
+const QUICK_TURNAROUND = 0.6;
+/** Minutes before the flag a car must plan to start its flying lap (the out lap can run long). */
+const FLAG_MARGIN = 0.15;
+const MECHANICAL_CHANCE = 0.006;
+/** Share of driver mistakes that end in a spin and an aborted lap. */
+const SPIN_SHARE = 0.3;
+/** Traffic loss (s) that ruins a lap. */
+const HEAVY_TRAFFIC = 0.35;
+/** A lap this far (s) off a clean lap is not representative. */
+const SLOW_LAP_MARGIN = 0.75;
+/** Earliest release (minutes): the pit-exit light goes green. */
+const PIT_OPEN = 0.2;
 
 function qualiBoost(team) {
   const e = team?.engineProfile?.effects || {};
@@ -85,22 +104,117 @@ function releaseMinute(window, stageMin, baseLap, rng) {
 }
 
 /**
- * One car can't be on two runs at once: each run starts after the previous
- * one's out lap, flying lap, in lap and garage turnaround. When two runs
- * don't fit in the stage (long wet laps), only the last planned run is kept.
+ * Fit a car's planned runs into the stage, one at a time (each after the
+ * previous run's in lap and garage turnaround). First the last run keeps its
+ * release and earlier ones are pulled forward; if that drops a run, the runs
+ * are instead pushed back from the first. Whichever keeps more runs wins; a
+ * run that fits neither way is dropped (long wet laps leave room for fewer).
  */
 function sequenceReleases(releases, stageMin, baseLap) {
-  const q = REGULATIONS.qualifying;
-  const latest = stageMin - (baseLap * q.outLapFactor) / 60 - 0.25;
-  const sorted = [...releases].sort((a, b) => a - b);
-  const out = [];
-  for (const r of sorted) {
-    const prev = out[out.length - 1];
-    const t = prev == null ? r : Math.max(r, prev + runMinutes(baseLap) + q.garageTurnaroundMin);
-    if (t > latest) return [Math.min(latest, sorted[sorted.length - 1])];
-    out.push(t);
+  const gap = runMinutes(baseLap) + REGULATIONS.qualifying.garageTurnaroundMin;
+  const latest = latestRelease(stageMin, baseLap);
+  const sorted = [...releases].sort((a, b) => a - b).map((r) => Math.min(r, latest));
+  const back = [sorted[sorted.length - 1]];
+  for (let i = sorted.length - 2; i >= 0; i--) {
+    const t = Math.min(sorted[i], back[0] - gap);
+    if (t < 0) break;
+    back.unshift(t);
   }
+  if (back.length === sorted.length) return back;
+  // Pushing back: the first run leaves early enough for the rest to fit (never before the pit lane opens)
+  const fwd = [];
+  const first = Math.min(sorted[0], Math.max(PIT_OPEN, latest - (sorted.length - 1) * gap));
+  for (const r of sorted) {
+    const t = fwd.length ? Math.max(r, fwd[fwd.length - 1] + gap) : first;
+    if (t > latest) break;
+    fwd.push(t);
+  }
+  return fwd.length > back.length ? fwd : back;
+}
+
+/** Latest release that still starts the flying lap before the chequered flag. */
+function latestRelease(stageMin, baseLap) {
+  return stageMin - (baseLap * REGULATIONS.qualifying.outLapFactor) / 60 - 0.25;
+}
+
+/** Most flying runs that fit in a stage for a lap time (1..MAX_PLANNED_RUNS). */
+export function runsThatFit(stageMin, baseLap) {
+  const gap = runMinutes(baseLap) + REGULATIONS.qualifying.garageTurnaroundMin;
+  const latest = latestRelease(stageMin, baseLap);
+  return clamp(1 + Math.floor(Math.max(0, latest) / gap), 1, MAX_PLANNED_RUNS);
+}
+
+/* ─── Tyre sets ───────────────────────────────────────────────────────── */
+
+/** A driver's sets with the used-set counts filled in (old saves have new sets only). */
+export function normTyreSets(sets, sessionId) {
+  const base = initialTyreSets(sessionId);
+  const out = { ...base, ...(sets || {}) };
+  out.used = { Soft: 0, Medium: 0, Intermediate: 0, ...(sets?.used || {}) };
   return out;
+}
+
+/** Sets of a compound the car can still run: new, plus used unless the format mandates new sets. */
+export function setsAvailable(sets, compound, requireNew = false) {
+  const n = sets?.[compound] ?? 0;
+  return requireNew ? n : n + (sets?.used?.[compound] ?? 0);
+}
+
+/** Take a set for a run: a new one if left (it becomes used), else a used one. */
+function takeSet(sets, compound, requireNew) {
+  if ((sets[compound] ?? 0) > 0) {
+    sets[compound] -= 1;
+    sets.used[compound] = (sets.used[compound] || 0) + 1;
+    return "new";
+  }
+  if (!requireNew && (sets.used[compound] ?? 0) > 0) return "used";
+  return null;
+}
+
+/** Compound for a run: the planned one if a set is left, else another the stage allows. */
+function pickCompound(stage, isWet, preferred, sets, requireNew) {
+  const options = isWet ? ["Intermediate"] : [preferred, ...stage.compounds.filter((c) => c !== preferred)].filter((c) => stage.compounds.includes(c));
+  // New sets first, then used
+  return options.find((c) => (sets[c] ?? 0) > 0) || options.find((c) => setsAvailable(sets, c, requireNew) > 0) || null;
+}
+
+/* ─── Planning ────────────────────────────────────────────────────────── */
+
+/**
+ * An AI team's run plan for a car. It depends on where the car expects to be
+ * against the cut-off, the tyres it has left for later stages, the weather
+ * and how many runs fit, so teams don't all follow one pattern:
+ *  - comfortably through: often a single late run, saving a new set
+ *  - on the bubble: two runs, sometimes three where the stage allows
+ *  - well off the pace: one well-timed lap or two
+ *  - final stage: everyone goes for two runs if they have the sets
+ */
+function aiRunPlan({ car, rank, cutSlots, finalStage, stage, stageIndex, stagesLeft, sets, isWet, requireNew, rng }) {
+  const fit = runsThatFit(stage.minutes, car.baseLap);
+  const margin = finalStage ? 0 : cutSlots - rank;
+  let runs;
+  if (finalStage) runs = 2;
+  else if (margin >= 5) runs = rng() < (stageIndex === 0 ? 0.45 : 0.35) ? 1 : 2;
+  else if (margin >= -2) runs = rng() < 0.25 ? 3 : 2;
+  else runs = rng() < 0.3 ? 1 : 2;
+  // Wet: a banker lap early matters more (mistakes are likelier)
+  if (isWet && runs === 1 && fit > 1) runs = 2;
+
+  // Tyres: in early stages keep new softs for later unless the car needs them now
+  let compound = stageCompound(stage, isWet);
+  const newSofts = sets.Soft ?? 0;
+  if (!isWet && compound === "Soft" && stage.compounds.includes("Medium") && (sets.Medium ?? 0) > 0 && margin >= 6 && newSofts <= stagesLeft * 2) compound = "Medium";
+  const avail = setsAvailable(sets, compound, requireNew);
+  const newAvail = sets[compound] ?? 0;
+  // Comfortably through cars won't burn a new set they need later
+  if (!finalStage && margin >= 4 && runs > 1 && newAvail - runs < stagesLeft) runs -= 1;
+  runs = clamp(Math.min(runs, fit, Math.max(1, avail)), 1, MAX_PLANNED_RUNS);
+
+  const windows = runs === 1
+    ? [rank > cutSlots + 3 && rng() < 0.2 ? "mid" : "late"]
+    : runs === 2 ? [isWet || rng() < 0.55 ? "early" : "mid", "late"] : ["early", "mid", "late"];
+  const releases = sequenceReleases(windows.map((w) => releaseMinute(w, stage.minutes, car.baseLap, rng)), stage.minutes, car.baseLap);
+  return { runs: releases.length, release: windows[windows.length - 1], releases, compound };
 }
 
 /**
@@ -112,33 +226,37 @@ function sequenceReleases(releases, stageMin, baseLap) {
  * @param {Array<string>} p.entrants driver names still running
  * @param {boolean} p.isWet
  * @param {number} p.seed
+ * @param {object} [p.tyreSets]  driver name → sets left (AI plans around them)
  */
-export function planStage({ teams, track, sessionId, stageIndex, entrants, weekendContext = null, isWet = false, seed = 1, appState = null }) {
+export function planStage({ teams, track, sessionId, stageIndex, entrants, weekendContext = null, isWet = false, seed = 1, appState = null, tyreSets = null }) {
   const cfg = qualiConfig(sessionId);
   const stage = cfg.stages[stageIndex];
-  const rng = makeRng(`${seed}:${sessionId}:${stageIndex}:plan`);
   const totalLaps = track.laps || 57;
   const field = teams.flatMap((t) => t.drivers.map((d) => ({ team: t, driver: d })));
-  const ovrs = field.map((f) => f.team.specs?.ovr ?? f.team.carPerformance ?? 85).sort((a, b) => b - a);
-  const topOvr = ovrs[Math.min(5, ovrs.length - 1)] ?? 90;
+  const ko = knockoutPlan(field.length);
+  const finalStage = stageIndex === cfg.stages.length - 1;
   const cars = field.filter((f) => entrants.includes(f.driver.name)).map(({ team, driver }) => {
     const profile = buildPaceProfile({ team, driver, track, isWet, weekendContext, appState });
     const compound = stageCompound(stage, isWet);
     const baseLap = expectedLapTime(profile, { compound, tyreAge: 1, lap: totalLaps, totalLaps, fuelFrac: 0.05 });
-    const isPlayer = Boolean(team.isPlayerTeam);
-    // AI: two runs (early/mid then late); a front-running car is confident enough to do one late run in Q1
-    const strong = (team.specs?.ovr ?? team.carPerformance ?? 85) >= topOvr;
-    const runs = stageIndex === 0 && strong && rng() < 0.5 ? 1 : 2;
-    const firstWindow = rng() < 0.55 ? "early" : "mid";
-    const releases = runs === 2 ? [releaseMinute(firstWindow, stage.minutes, baseLap, rng), releaseMinute("late", stage.minutes, baseLap, rng)] : [releaseMinute("late", stage.minutes, baseLap, rng)];
-    const seq = isPlayer ? null : sequenceReleases(releases, stage.minutes, baseLap);
-    const plan = isPlayer ? null : { runs: seq.length, release: "late", releases: seq, compound };
-    return { name: driver.name, teamName: team.name, team, driver, isPlayer, profile, baseLap, plan };
+    const pace = baseLap + oneLapDelta(profile, driver, team);
+    return { name: driver.name, teamName: team.name, team, driver, isPlayer: Boolean(team.isPlayerTeam), profile, baseLap, pace, plan: null };
   });
-  return { sessionId, stageIndex, stage, cfg, cars, seed, isWet, totalLaps, fieldSize: field.length, track };
+  const cutSlots = cars.length - (ko.eliminated[stageIndex] || 0);
+  const byPace = [...cars].sort((a, b) => a.pace - b.pace);
+  cars.forEach((c) => {
+    c.expectedRank = byPace.indexOf(c) + 1;
+    if (c.isPlayer) return;
+    const rng = makeRng(`${seed}:${sessionId}:${stageIndex}:${c.name}:plan`);
+    c.plan = aiRunPlan({
+      car: c, rank: c.expectedRank, cutSlots, finalStage, stage, stageIndex, stagesLeft: cfg.stages.length - 1 - stageIndex,
+      sets: normTyreSets(tyreSets?.[c.name], sessionId), isWet, requireNew: Boolean(cfg.requireNewSets), rng,
+    });
+  });
+  return { sessionId, stageIndex, stage, cfg, cars, seed, isWet, totalLaps, fieldSize: field.length, track, cutSlots };
 }
 
-/** Number of cars on track (out/in laps or flying) during [a, b], from AI plans (player excluded). */
+/** Number of cars on track (out/in laps or flying) during the stage, from AI plans (player excluded). */
 function aiTrafficCurve(planned, stepMin = 0.5) {
   const { stage } = planned;
   const pts = [];
@@ -184,9 +302,20 @@ export function stageAdvice(planned, driverName, tyreSets = null) {
   options.forEach((o) => { o.vsBest = o.expectedLoss - Math.min(...options.map((x) => x.expectedLoss)); o.evoVsLate = o.evoLoss - bestEvo; });
   const pick = [...options].sort((a, b) => a.expectedLoss - b.expectedLoss)[0];
   const compound = stageCompound(stage, isWet);
-  const sets = tyreSets ? (tyreSets[compound] ?? 0) : null;
+  const requireNew = Boolean(cfg.requireNewSets);
+  const sets = tyreSets ? normTyreSets(tyreSets, planned.sessionId) : null;
+  const newSets = sets ? (sets[compound] ?? 0) : null;
+  const usedSets = sets ? (sets.used[compound] ?? 0) : null;
   const runLen = runMinutes(me.baseLap) + REGULATIONS.qualifying.garageTurnaroundMin;
-  const maxRuns = Math.max(1, Math.min(Math.floor(stage.minutes / runLen), sets == null ? 2 : Math.max(1, sets)));
+  const fit = runsThatFit(stage.minutes, me.baseLap);
+  const tyreRuns = sets ? Math.max(1, stage.compounds.reduce((n, c) => n + setsAvailable(sets, isWet ? "Intermediate" : c, requireNew), 0)) : MAX_PLANNED_RUNS;
+  const maxRuns = Math.max(1, Math.min(fit, tyreRuns));
+  // Runs that actually fit for each run count and final-release window (as runStage sequences them)
+  const mid = (w) => stage.minutes * ((RELEASE[w][0] + RELEASE[w][1]) / 2);
+  const fitFor = Object.fromEntries(["early", "mid", "late"].map((w) => [w, Object.fromEntries([1, 2, 3].map((n) => {
+    const windows = n === 1 ? [w] : n === 2 ? ["early", w === "early" ? "mid" : w] : ["early", "mid", "late"];
+    return [n, sequenceReleases(windows.map(mid), stage.minutes, me.baseLap).length];
+  }))]));
   const evoTotal = gripPenalty(gripAt(g0, off / total, REGULATIONS.trackEvolution.qualifyingGain)) - gripPenalty(gripAt(g0, (off + stage.minutes) / total, REGULATIONS.trackEvolution.qualifyingGain));
   return {
     recommended: pick.window,
@@ -195,81 +324,253 @@ export function stageAdvice(planned, driverName, tyreSets = null) {
     trafficPeak: traffic.reduce((m, p) => (p.cars > m.cars ? p : m), { minute: 0, cars: 0 }),
     evolutionGain: evoTotal,
     compound,
-    newSets: sets,
+    newSets,
+    usedSets,
+    requireNew,
     maxRuns,
+    runsByTime: fit,
+    fitFor,
     runMinutes: runLen,
     baseLap: me.baseLap,
+    expectedRank: me.expectedRank,
+    cutSlots: planned.cutSlots,
+    stagesLeft: cfg.stages.length - 1 - stageIndex,
   };
 }
 
+/* ─── Running the stage ───────────────────────────────────────────────── */
+
+/** Why a run didn't produce a usable lap. */
+export const RUN_FAILURES = {
+  limits: { id: "limits", label: "Lap deleted", detail: "Track limits: the stewards deleted the lap time." },
+  spin: { id: "spin", label: "Spin", detail: "Spun on the flying lap and had to abort the attempt." },
+  mistake: { id: "mistake", label: "Driver error", detail: "A mistake cost time and the lap was no improvement." },
+  traffic: { id: "traffic", label: "Traffic", detail: "Caught behind a slower car: the lap was compromised." },
+  mechanical: { id: "mechanical", label: "Mechanical issue", detail: "A technical problem forced the driver to abort the lap." },
+  slow: { id: "slow", label: "No representative lap", detail: "Off the pace all lap: the attempt was not representative." },
+  flag: { id: "flag", label: "Missed the flag", detail: "Didn't reach the line before the chequered flag, so no flying lap." },
+};
+
 /**
- * Run the stage.
+ * Run the stage, event by event on its clock. Each run's lap is rolled from
+ * its own seed (car + run number), so a decision made part-way through the
+ * stage only changes what happens after it: replaying with the player's
+ * choice keeps every lap already shown.
+ *
  * @param {object} planned        from planStage()
- * @param {object} playerPlans    driver name → { runs: 1|2, release: "early"|"mid"|"late", compound }
- * @param {object} tyreSets       driver name → { Soft, Medium, Intermediate } (new sets left; mutated copy returned)
+ * @param {object} playerPlans    driver name → { runs: 1|2|3, release: "early"|"mid"|"late", compound }
+ * @param {object} tyreSets       driver name → sets left at the start of the stage (copy returned with what's left)
+ * @param {object} decisions      driver name → { runs: { [runIndex]: "retry"|"stay"|"plan" }, extras: [minute] }
+ *                                the player's answers after failed laps, and extra runs asked for in the garage
  */
-export function runStage(planned, playerPlans = {}, tyreSets = {}) {
+export function runStage(planned, playerPlans = {}, tyreSets = {}, decisions = {}) {
   const { stage, cfg, stageIndex, sessionId, seed, isWet, totalLaps, cars } = planned;
-  const rng = makeRng(`${seed}:${sessionId}:${stageIndex}:run`);
-  const sectorRng = makeRng(`${seed}:${sessionId}:${stageIndex}:sectors`);
-  const sectors = makeSectorModel(planned.track, cars.map((c) => c.team));
   const q = REGULATIONS.qualifying;
+  const sectors = makeSectorModel(planned.track, cars.map((c) => c.team));
   const total = sessionLength(cfg);
   const off = stageOffset(cfg, stageIndex);
   const g0 = sessionGrip(sessionId);
-  const sets = JSON.parse(JSON.stringify(tyreSets || {}));
+  const requireNew = Boolean(cfg.requireNewSets);
+  const ko = knockoutPlan(planned.fieldSize);
+  const cutSlots = cars.length - (ko.eliminated[stageIndex] || 0);
+  const finalStage = stageIndex === cfg.stages.length - 1;
+  const gripNow = (m) => gripAt(g0, (off + m) / total, REGULATIONS.trackEvolution.qualifyingGain);
+  const key = (name, what) => `${seed}:${sessionId}:${stageIndex}:${name}:${what}`;
+  const sets = {};
+  Object.entries(tyreSets || {}).forEach(([n, v]) => { sets[n] = normTyreSets(v, sessionId); });
 
-  // 1. Every car's runs on the stage clock
+  // 1. Cars and their planned runs
   const entries = cars.map((c) => {
+    const mySets = sets[c.name] || (sets[c.name] = normTyreSets(null, sessionId));
+    const setsStart = JSON.parse(JSON.stringify(mySets));
     let plan = c.plan;
     if (c.isPlayer) {
       const p = playerPlans[c.name] || {};
-      const runs = clamp(Math.round(p.runs ?? 2), 1, 2);
+      const runs = clamp(Math.round(p.runs ?? 2), 1, MAX_PLANNED_RUNS);
       const lastWindow = p.release || "late";
-      // Two runs: a banker early, then the chosen window (mid if the choice was early)
-      const releases = runs === 2
-        ? [releaseMinute("early", stage.minutes, c.baseLap, rng), releaseMinute(lastWindow === "early" ? "mid" : lastWindow, stage.minutes, c.baseLap, rng)]
-        : [releaseMinute(lastWindow, stage.minutes, c.baseLap, rng)];
-      const seq = sequenceReleases(releases, stage.minutes, c.baseLap);
-      plan = { runs: seq.length, release: lastWindow, releases: seq, compound: stageCompound(stage, isWet, p.compound) };
+      const prng = makeRng(key(c.name, "plan"));
+      // Two runs: a banker early, then the chosen window (mid if the choice was early). Three: early, mid, late.
+      const windows = runs === 1 ? [lastWindow] : runs === 2 ? ["early", lastWindow === "early" ? "mid" : lastWindow] : ["early", "mid", "late"];
+      const releases = sequenceReleases(windows.map((w) => releaseMinute(w, stage.minutes, c.baseLap, prng)), stage.minutes, c.baseLap);
+      plan = { runs: releases.length, requested: runs, release: lastWindow, releases, compound: stageCompound(stage, isWet, p.compound) };
     }
-    const compound = stageCompound(stage, isWet, plan.compound);
-    const mySets = sets[c.name] || (sets[c.name] = initialTyreSets(sessionId));
-    const runs = plan.releases.map((rel) => {
-      const newSet = (mySets[compound] ?? 0) > 0;
-      if (newSet) mySets[compound] -= 1;
-      const outEnd = rel + (c.baseLap * q.outLapFactor) / 60;
-      return { release: rel, outEnd, compound, newSet };
-    });
-    return { ...c, plan, runs };
+    const sigma = (QUALI_SIGMA_BASE + (100 - Math.min(100, c.profile.consistency)) * QUALI_SIGMA_PER_POINT) * (isWet ? 1.8 : 1);
+    const d = c.isPlayer ? decisions?.[c.name] || {} : {};
+    return {
+      ...c, plan, sets: mySets, setsStart, sigma, skill: oneLapDelta(c.profile, c.driver, c.team),
+      runs: [], decisions: [], notes: [], retries: 0, stopped: false, busyUntil: null, choices: d.runs || {}, extraAsks: d.extras || [],
+    };
   });
+  const outMin = (e) => (e.baseLap * q.outLapFactor) / 60;
+  const inMin = (e) => (e.baseLap * q.inLapFactor) / 60;
 
-  // 2. Flying laps: evolution, traffic, noise, track limits
-  const onTrack = (m, self) => entries.reduce((n, e) => n + (e === self ? 0 : e.runs.filter((r) => m >= r.release && m <= r.outEnd + (e.baseLap * (1 + q.inLapFactor)) / 60).length), 0);
+  // 2. Event queue: releases and post-lap decisions, in clock order
+  const events = [];
+  let seq = 0;
+  const push = (ev) => events.push({ ...ev, seq: seq++ });
   entries.forEach((e) => {
-    const sigma = (QUALI_SIGMA_BASE + (100 - Math.min(100, e.profile.consistency)) * QUALI_SIGMA_PER_POINT) * (isWet ? 1.8 : 1);
-    const skill = oneLapDelta(e.profile, e.driver, e.team);
-    e.runs.forEach((r) => {
-      const grip = gripAt(g0, (off + r.outEnd) / total, REGULATIONS.trackEvolution.qualifyingGain);
-      const base = expectedLapTime(e.profile, { compound: r.compound, tyreAge: 1, lap: totalLaps, totalLaps, fuelFrac: 0.05 });
-      const noise = clamp(gaussian(rng) * sigma, -2.5 * sigma, 2.5 * sigma);
-      const density = onTrack(r.outEnd + e.baseLap / 120, e);
-      const traffic = rng() < Math.min(0.5, density * 0.028) ? 0.15 + rng() * 0.45 : 0;
-      let time = base + skill + gripPenalty(grip) + noise + traffic + (r.newSet ? 0 : USED_SET_PENALTY);
-      let mistake = false;
-      if (rng() < e.profile.mistakeChance * 4) { time += 0.4 + rng() * 1.2; mistake = true; }
-      const deleted = rng() < q.trackLimitsChance + (mistake ? 0.25 : 0);
-      r.flyStart = r.outEnd;
-      r.flyEnd = r.outEnd + time / 60;
-      r.time = time;
-      r.sectors = sectors.split(time, e.team, sectorRng);
-      r.valid = !deleted;
-      r.traffic = traffic;
-      r.mistake = mistake;
-      r.inEnd = r.flyEnd + (e.baseLap * q.inLapFactor) / 60;
-      r.grip = grip;
-    });
+    e.plan.releases.forEach((t) => push({ t, type: "release", kind: "plan", e }));
+    e.extraAsks.forEach((m) => push({ t: m + 0.3, type: "release", kind: "extra", e, asked: m }));
   });
+  const pendingPlans = (e) => events.filter((x) => x.e === e && x.type === "release" && x.kind === "plan" && !x.cancelled && !x.done).length;
+
+  const bestBy = (e, t) => {
+    let b = null;
+    e.runs.forEach((r) => { if (r.valid && r.flyEnd <= t && (b == null || r.time < b)) b = r.time; });
+    return b;
+  };
+  /** Provisional position at minute t, counting cars yet to set a time at their expected pace. */
+  const standingAt = (e, t) => {
+    const mine = bestBy(e, t);
+    if (mine == null) return { best: null, rank: cars.length };
+    let ahead = 0;
+    entries.forEach((x) => {
+      if (x === e) return;
+      const b = bestBy(x, t);
+      if (b != null) { if (b < mine) ahead++; return; }
+      if (!x.stopped && (pendingPlans(x) > 0 || x.runs.some((r) => r.flyEnd > t)) && x.pace + gripPenalty(gripNow(t)) < mine) ahead++;
+    });
+    return { best: mine, rank: ahead + 1 };
+  };
+  /** Cars on track around minute m, other than `self`. */
+  const trafficAt = (m, self) => {
+    let n = 0;
+    entries.forEach((x) => {
+      if (x === self) return;
+      x.runs.forEach((r) => { if (m >= r.release && m <= r.inEnd) n++; });
+      events.forEach((ev) => { if (ev.e === x && ev.type === "release" && !ev.cancelled && !ev.done && m >= ev.t && m <= ev.t + runMinutes(x.baseLap)) n++; });
+    });
+    return n;
+  };
+  /** When the car could leave again after `run`, and whether that still makes a flying lap. */
+  const nextWindow = (e, run, t) => {
+    const release = Math.max(t, run.inEnd) + q.garageTurnaroundMin * QUICK_TURNAROUND;
+    const flyStart = release + outMin(e);
+    const compound = pickCompound(stage, isWet, e.plan.compound, e.sets, requireNew);
+    let reason = null;
+    if (e.runs.length >= MAX_RUNS_PER_STAGE) reason = `Run limit reached (${MAX_RUNS_PER_STAGE} runs this stage)`;
+    else if (e.retries >= MAX_RETRIES) reason = `Retry limit reached (${MAX_RETRIES} extra runs this stage)`;
+    else if (flyStart > stage.minutes - FLAG_MARGIN) reason = "Not enough time to reach the line before the chequered flag";
+    else if (!compound) reason = requireNew ? "No new set left (sprint qualifying needs new tyres)" : "No tyre set left";
+    return { possible: !reason, reason, release, flyStart, margin: stage.minutes - flyStart, compound, newSet: compound ? (e.sets[compound] ?? 0) > 0 : false };
+  };
+
+  const simulateRun = (e, release, compound, newSet, kind) => {
+    const idx = e.runs.length;
+    const rng = makeRng(key(e.name, `run${idx}`));
+    // Pit-exit queue and out-lap traffic; rushed extra runs queue more
+    const queue = rng() * (kind === "plan" ? 0.12 : 0.3);
+    // Every roll up front, so a run's numbers never depend on which branch it takes
+    const rNoise = gaussian(rng), rTraffic = rng(), rTrafficAmt = rng(), rMistake = rng(), rMistakeAmt = rng(), rSpin = rng(), rLimits = rng(), rMech = rng(), rAbort = rng();
+    const flyStart = release + outMin(e) + queue;
+    const run = { idx, kind, release, flyStart, compound, newSet, retry: kind !== "plan", traffic: 0, mistake: false, failure: null };
+    if (flyStart > stage.minutes) {
+      return Object.assign(run, { flyEnd: flyStart, inEnd: flyStart + (e.baseLap * 1.15) / 60, time: null, sectors: [null, null, null], valid: false, aborted: true, failure: RUN_FAILURES.flag.id, grip: gripNow(stage.minutes) });
+    }
+    const grip = gripNow(flyStart);
+    const base = expectedLapTime(e.profile, { compound, tyreAge: 1, lap: totalLaps, totalLaps, fuelFrac: 0.05 });
+    const clean = base + e.skill + gripPenalty(grip) + (newSet ? 0 : USED_SET_PENALTY);
+    const noise = clamp(rNoise * e.sigma, -2.5 * e.sigma, 2.5 * e.sigma);
+    const density = trafficAt(flyStart + e.baseLap / 120, e);
+    const traffic = rTraffic < Math.min(0.5, density * 0.028) ? 0.15 + rTrafficAmt * 0.45 : 0;
+    const mistake = rMistake < e.profile.mistakeChance * 4;
+    const spin = mistake && rSpin < SPIN_SHARE;
+    const mech = rMech < MECHANICAL_CHANCE;
+    const mistakeLoss = mistake && !spin ? 0.4 + rMistakeAmt * 1.2 : 0;
+    const time = clean + noise + traffic + mistakeLoss;
+    Object.assign(run, { grip, traffic, mistake, expected: clean });
+    if (spin || mech) {
+      const frac = 0.15 + rAbort * 0.7;
+      run.flyEnd = flyStart + (time * frac) / 60;
+      run.inEnd = run.flyEnd + (e.baseLap * (1 - frac) * 1.3 + e.baseLap * 0.35) / 60;
+      return Object.assign(run, { time: null, sectors: [null, null, null], valid: false, aborted: true, failure: spin ? RUN_FAILURES.spin.id : RUN_FAILURES.mechanical.id });
+    }
+    const deleted = rLimits < q.trackLimitsChance + (mistake ? 0.25 : 0);
+    const prev = bestBy(e, Infinity);
+    const improved = !deleted && (prev == null || time < prev);
+    Object.assign(run, { time, flyEnd: flyStart + time / 60, sectors: sectors.split(time, e.team, rng), valid: !deleted, aborted: false });
+    run.inEnd = run.flyEnd + inMin(e);
+    if (deleted) run.failure = RUN_FAILURES.limits.id;
+    // Traffic or a mistake only fails the attempt when it cost the improvement
+    else if (!improved && traffic >= HEAVY_TRAFFIC && (prev == null || time - traffic < prev)) run.failure = RUN_FAILURES.traffic.id;
+    else if (!improved && mistake && (prev == null || time - mistakeLoss < prev)) run.failure = RUN_FAILURES.mistake.id;
+    else if (!improved && time > clean + SLOW_LAP_MARGIN) run.failure = RUN_FAILURES.slow.id;
+    return run;
+  };
+
+  const doRelease = (ev) => {
+    const { e } = ev;
+    ev.done = true;
+    if (ev.cancelled || (e.stopped && ev.kind === "plan")) return;
+    const ready = e.busyUntil == null ? 0 : e.busyUntil + q.garageTurnaroundMin * (ev.kind === "plan" ? 1 : QUICK_TURNAROUND);
+    if (ev.t < ready - 1e-9) { ev.done = false; ev.t = ready; return "requeue"; }
+    if (ev.t > latestRelease(stage.minutes, e.baseLap) + 0.2) { e.notes.push({ minute: ev.t, kind: ev.kind, text: "Run dropped: not enough time left" }); return; }
+    if (e.runs.length >= MAX_RUNS_PER_STAGE) return;
+    // AI: a later planned run is skipped when the car is safely through (saves a set)
+    if (!e.isPlayer && ev.kind === "plan" && e.runs.length > 0 && aiSkips(e, ev.t)) { e.notes.push({ minute: ev.t, kind: "plan", text: "Stayed in: safely through" }); return; }
+    const compound = pickCompound(stage, isWet, e.plan.compound, e.sets, requireNew);
+    if (!compound) { e.notes.push({ minute: ev.t, kind: ev.kind, text: "No tyre set left" }); return; }
+    const setKind = takeSet(e.sets, compound, requireNew);
+    const run = simulateRun(e, ev.t, compound, setKind === "new", ev.kind);
+    e.runs.push(run);
+    e.busyUntil = run.inEnd;
+    push({ t: run.flyEnd, type: "decide", e, runIdx: run.idx });
+  };
+
+  const aiSkips = (e, t) => {
+    if (finalStage) return false;
+    const st = standingAt(e, t);
+    const safeBy = cutSlots - st.rank;
+    if (st.best == null || safeBy < 3) return false;
+    const stagesLeft = cfg.stages.length - 1 - stageIndex;
+    const scarce = (e.sets[e.plan.compound] ?? 0) <= stagesLeft * 2 ? 0.25 : 0;
+    return makeRng(key(e.name, `skip${e.runs.length}`))() < 0.2 + scarce + (safeBy >= 6 ? 0.2 : 0);
+  };
+
+  const doDecide = (ev) => {
+    const { e } = ev;
+    const run = e.runs[ev.runIdx];
+    const t = ev.t;
+    const win = nextWindow(e, run, t);
+    const plannedLeft = pendingPlans(e);
+    const retry = () => { e.retries++; push({ t: win.release, type: "release", kind: "retry", e }); };
+    if (e.isPlayer) {
+      if (!run.failure) return;
+      const choice = e.choices[run.idx] ?? null;
+      let applied = choice ?? (plannedLeft > 0 ? "plan" : "stay");
+      if (applied === "retry" && !win.possible) applied = plannedLeft > 0 ? "plan" : "stay";
+      e.decisions.push({
+        runIndex: run.idx, minute: t, failure: run.failure, possible: win.possible, reason: win.reason,
+        release: win.release, flyStart: win.flyStart, margin: win.margin, compound: win.compound, newSet: win.newSet,
+        plannedLeft, choice, applied,
+      });
+      if (applied === "retry") retry();
+      else if (applied === "stay") { e.stopped = true; events.forEach((x) => { if (x.e === e && x.type === "release" && !x.done) x.cancelled = true; }); }
+      return;
+    }
+    // AI: retry a failed last run when it matters; add a run when sliding into the drop zone
+    if (plannedLeft > 0 || !win.possible) return;
+    const st = standingAt(e, t);
+    const rng = makeRng(key(e.name, `decide${run.idx}`));
+    const danger = cutSlots - st.rank < 2;
+    if (run.failure) {
+      const want = finalStage ? rng() < 0.85 : st.best == null || (danger && rng() < 0.9);
+      if (want) retry();
+    } else if (!finalStage && danger && st.rank > cutSlots && rng() < 0.55) retry();
+  };
+
+  for (let guard = 0; guard < 2000; guard++) {
+    let i = -1;
+    events.forEach((ev, k) => {
+      if (ev.done) return;
+      const best = events[i];
+      if (i < 0 || ev.t < best.t - 1e-9 || (Math.abs(ev.t - best.t) <= 1e-9 && ev.seq < best.seq)) i = k;
+    });
+    if (i < 0) break;
+    const ev = events[i];
+    if (ev.type === "release") doRelease(ev);
+    else { ev.done = true; doDecide(ev); }
+  }
 
   // 3. Classification
   const rows = entries.map((e) => {
@@ -279,13 +580,22 @@ export function runStage(planned, playerPlans = {}, tyreSets = {}) {
       name: e.name, teamName: e.teamName, isPlayer: e.isPlayer,
       best: best?.time ?? null, bestAt: best?.flyEnd ?? null,
       bestSectors: [0, 1, 2].map((k) => (valid.length ? Math.min(...valid.map((r) => r.sectors[k])) : null)),
-      runs: e.runs.map((r) => ({ release: r.release, flyStart: r.flyStart, flyEnd: r.flyEnd, inEnd: r.inEnd, time: r.time, sectors: r.sectors, valid: r.valid, traffic: r.traffic, compound: r.compound, newSet: r.newSet })),
-      plan: { runs: e.plan.runs, release: e.plan.release },
+      runs: e.runs.map((r) => ({
+        release: r.release, flyStart: r.flyStart, flyEnd: r.flyEnd, inEnd: r.inEnd, time: r.time, sectors: r.sectors, valid: r.valid,
+        traffic: r.traffic, compound: r.compound, newSet: r.newSet, kind: r.kind, retry: r.retry, aborted: r.aborted, failure: r.failure,
+      })),
+      plan: { runs: e.plan.runs, release: e.plan.release, requested: e.plan.requested ?? e.plan.runs, compound: e.plan.compound },
+      notes: e.notes,
+      ...(e.isPlayer ? {
+        decisions: e.decisions,
+        setsStart: e.setsStart,
+        setsEnd: JSON.parse(JSON.stringify(e.sets)),
+        timing: { baseLap: e.baseLap, outMin: outMin(e), inMin: inMin(e), turnaround: q.garageTurnaroundMin, quickTurnaround: q.garageTurnaroundMin * QUICK_TURNAROUND },
+      } : {}),
     };
   });
   rows.sort((a, b) => (a.best == null) - (b.best == null) || (a.best ?? 0) - (b.best ?? 0) || (a.bestAt ?? 0) - (b.bestAt ?? 0));
-  const plan = knockoutPlan(planned.fieldSize);
-  const out = plan.eliminated[stageIndex] || 0;
+  const out = ko.eliminated[stageIndex] || 0;
   const leader = rows[0]?.best ?? null;
   rows.forEach((r, i) => {
     r.pos = i + 1;
@@ -298,11 +608,73 @@ export function runStage(planned, playerPlans = {}, tyreSets = {}) {
     stageIndex,
     minutes: stage.minutes,
     isWet,
+    requireNew,
     rows,
     eliminated: rows.filter((r) => r.eliminated).map((r) => r.name),
     advancing: rows.filter((r) => !r.eliminated).map((r) => r.name),
     cutoffTime: cutoff?.best ?? null,
     tyreSets: sets,
+  };
+}
+
+/** The player's failed-lap decision waiting at `minute`, if any (earliest first). */
+export function pendingDecision(stageResult, minute) {
+  let pick = null;
+  (stageResult?.rows || []).forEach((r) => (r.decisions || []).forEach((d) => {
+    if (d.choice == null && d.minute <= minute + 1e-6 && (!pick || d.minute < pick.minute)) pick = { ...d, name: r.name };
+  }));
+  return pick;
+}
+
+/** Next undecided failed-lap decision after `minute` (where playback must stop). */
+export function nextDecisionMinute(stageResult, minute) {
+  let m = null;
+  (stageResult?.rows || []).forEach((r) => (r.decisions || []).forEach((d) => {
+    if (d.choice == null && d.minute > minute && (m == null || d.minute < m)) m = d.minute;
+  }));
+  return m;
+}
+
+/**
+ * Run status for one of the player's cars at a minute of the stage: runs
+ * done and still planned, current set, and whether one more run would make
+ * it to the line before the flag.
+ */
+export function runOutlook(stageResult, name, minute) {
+  const row = stageResult?.rows?.find((r) => r.name === name);
+  if (!row) return null;
+  const stageMin = stageResult.minutes;
+  const started = row.runs.filter((x) => x.release <= minute);
+  const done = row.runs.filter((x) => x.flyEnd <= minute);
+  const live = row.runs.find((x) => minute >= x.release && minute < x.inEnd) || null;
+  const planned = row.runs.filter((x) => x.release > minute).length;
+  const last = started[started.length - 1] || null;
+  const t = row.timing;
+  const stopped = (row.decisions || []).some((d) => d.minute <= minute && d.applied === "stay" && d.choice != null);
+  // Tyres left now: the starting sets less the new sets run so far
+  const sets = row.setsStart ? JSON.parse(JSON.stringify(row.setsStart)) : null;
+  if (sets) {
+    sets.used = sets.used || {};
+    started.forEach((x) => { if (x.newSet) { sets[x.compound] = Math.max(0, (sets[x.compound] ?? 0) - 1); sets.used[x.compound] = (sets.used[x.compound] || 0) + 1; } });
+  }
+  let possible = false; let reason = null; let leaveAt = null;
+  if (t) {
+    leaveAt = live ? live.inEnd + t.quickTurnaround : last ? Math.max(minute, last.inEnd + t.quickTurnaround) : minute + 0.3;
+    const flyStart = leaveAt + t.outMin;
+    const extraCount = row.runs.filter((x) => x.retry && x.release <= minute).length;
+    const anySet = sets ? Object.keys(sets).some((c) => c !== "used" && setsAvailable(sets, c, stageResult.requireNew) > 0) : true;
+    if (started.length >= MAX_RUNS_PER_STAGE) reason = "Run limit reached";
+    else if (extraCount >= MAX_RETRIES) reason = "Retry limit reached";
+    else if (flyStart > stageMin - FLAG_MARGIN) reason = "Not enough time";
+    else if (!anySet) reason = "No tyres left";
+    possible = !reason;
+  }
+  return {
+    completed: done.length,
+    planned: planned + (live && minute < live.flyEnd ? 1 : 0),
+    live, last, stopped, sets, possible, reason, leaveAt,
+    compound: (live || last)?.compound ?? row.plan?.compound ?? null,
+    newSet: (live || last)?.newSet ?? null,
   };
 }
 
@@ -326,7 +698,7 @@ export function stageStandings(stageResult, minute, fieldSize) {
         status = "Flying lap";
         progress = (minute - live.flyStart) / Math.max(1e-6, live.flyEnd - live.flyStart);
         let acc = live.flyStart;
-        liveSectors = live.sectors.map((s) => { acc += s / 60; return acc <= minute ? s : null; });
+        liveSectors = live.sectors.map((s) => { if (s == null) return null; acc += s / 60; return acc <= minute ? s : null; });
       } else { status = "In lap"; progress = (minute - live.flyEnd) / Math.max(1e-6, live.inEnd - live.flyEnd); }
     }
     return {
@@ -334,9 +706,11 @@ export function stageStandings(stageResult, minute, fieldSize) {
       best: best?.time ?? null, bestAt: best?.flyEnd ?? null,
       bestSectors: [0, 1, 2].map((k) => (valid.length ? Math.min(...valid.map((x) => x.sectors[k])) : null)),
       last: last ? last.time : null, lastValid: last ? last.valid : true,
+      lastFailure: last?.failure ?? null, lastAborted: Boolean(last?.aborted),
       lastSectors: last ? last.sectors : null,
       liveSectors, status, progress,
       compound: (live || last || r.runs[0])?.compound ?? null,
+      newSet: (live || last || r.runs[0])?.newSet ?? null,
       laps: done.length,
       runsLeft: r.runs.filter((x) => x.release > minute).length,
     };
@@ -378,6 +752,7 @@ export function compactStage(stageResult) {
     stageIndex: stageResult.stageIndex,
     minutes: stageResult.minutes,
     isWet: stageResult.isWet,
+    requireNew: Boolean(stageResult.requireNew),
     cutoffTime: stageResult.cutoffTime,
     eliminated: stageResult.eliminated,
     advancing: stageResult.advancing,
@@ -385,8 +760,10 @@ export function compactStage(stageResult) {
       pos: r.pos, name: r.name, teamName: r.teamName, isPlayer: r.isPlayer,
       best: r.best == null ? null : +r.best.toFixed(3), bestAt: r.bestAt, gap: r.gap == null ? null : +r.gap.toFixed(3),
       bestSectors: r.bestSectors.map((v) => (v == null ? null : +v.toFixed(3))), eliminated: r.eliminated,
-      runs: r.runs.map((x) => ({ ...x, time: +x.time.toFixed(3), sectors: x.sectors.map((v) => +v.toFixed(3)) })),
+      runs: r.runs.map((x) => ({ ...x, time: x.time == null ? null : +x.time.toFixed(3), sectors: x.sectors.map((v) => (v == null ? null : +v.toFixed(3))) })),
       plan: r.plan,
+      ...(r.notes?.length ? { notes: r.notes } : {}),
+      ...(r.isPlayer ? { decisions: r.decisions, setsStart: r.setsStart, setsEnd: r.setsEnd, timing: r.timing } : {}),
     })),
   };
 }

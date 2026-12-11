@@ -7,7 +7,12 @@
  *
  * Scoring (every weight, scale and threshold lives in DOTW_CONFIG):
  *
- *   score = 100 × (0.30·A + 0.25·B + 0.20·C + 0.15·D + 0.10·E), each in [0, 1]
+ *   score = 100 × (0.25·R + 0.25·A + 0.20·B + 0.15·C + 0.08·D + 0.07·E), each in [0, 1]
+ *
+ *   R. Race result    the one absolute part: points the finishing position
+ *                     earns, √(points / 25), so P10 ≈ 0.2, P6 ≈ 0.49, a win = 1
+ *                     and outside the points 0. The winner must finish in the
+ *                     points (requirePoints) unless nobody eligible did.
  *
  *   A. Expectations   finishing order vs the expected order (car pace rank,
  *                     grid slot, rating vs the field). tanh soft cap; finishing
@@ -65,7 +70,12 @@ import { getRoundRaceDay } from "../utils/seasonCalendar.js";
 
 export const DOTW_CONFIG = {
   /** Category weights. They sum to 1, so the score is out of 100. */
-  weights: { expectations: 0.3, dominance: 0.25, racecraft: 0.2, placesGained: 0.15, conditions: 0.1 },
+  weights: { result: 0.25, expectations: 0.25, dominance: 0.2, racecraft: 0.15, placesGained: 0.08, conditions: 0.07 },
+
+  /** Race result: points by finishing position (Grand Prix scale). P11 and below score 0. */
+  result: { points: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1] },
+  /** The award goes to a points finisher; only if no eligible driver scored is everyone considered. */
+  requirePoints: true,
 
   expectations: {
     /** Expected-finish shift per OVR point above/below the field average (places). 0 disables. */
@@ -147,7 +157,7 @@ export const DOTW_CONFIG = {
   /** Lap comparisons: fewest shared clean laps, and the share trimmed from each end. */
   laps: { minMatched: 8, trim: 0.1 },
 
-  /** No award if the best score is below this (nobody stood out). */
+  /** No award if the winner's performance score (the score without the race result) is below this. */
   minScore: 5,
   /** OVR points granted. Applied to every rated attribute, which moves OVR by exactly this. */
   boost: 2,
@@ -158,6 +168,7 @@ export const DOTW_CONFIG = {
 };
 
 export const DOTW_CATEGORIES = [
+  { key: "result", label: "Race result" },
   { key: "expectations", label: "Expectations" },
   { key: "dominance", label: "Race dominance" },
   { key: "racecraft", label: "Racecraft" },
@@ -587,7 +598,11 @@ export function scoreDriverOfTheWeek(record, ratings = {}, config = DOTW_CONFIG)
       condDetail = { laps: dG.length, pace: r2(pace), teammate: r2(mateGain), placesWon };
     }
 
-    const parts = { expectations, dominance, racecraft: rc.value, placesGained, conditions };
+    // R. Race result (absolute)
+    const resultPts = num(cfg.result.points[c.finishPos - 1], 0);
+    const result = Math.sqrt(clamp(resultPts / cfg.result.points[0], 0, 1));
+
+    const parts = { result, expectations, dominance, racecraft: rc.value, placesGained, conditions };
     const breakdown = {};
     let total = 0;
     for (const { key } of DOTW_CATEGORIES) {
@@ -599,6 +614,8 @@ export function scoreDriverOfTheWeek(record, ratings = {}, config = DOTW_CONFIG)
     return {
       name: c.name, team: c.team, finishPos: c.finishPos, gridPos: c.grid, gridEstimated: c.gridEstimated, eligible: true, status: "Classified",
       expectedPos: r1(c.expectedRank), score: r1(total), components, breakdown,
+      // Everything but the race result: what "standing out" is judged on (minScore)
+      performance: r1(total - breakdown.result),
       details: {
         margin: winnerRow?.name === c.name && margin != null ? r3(margin) : null,
         gapToWinner: Number.isFinite(r.gapToWinner) ? r.gapToWinner : (winnerRow && raceTimeOf(r, ctx) != null && raceTimeOf(winnerRow, ctx) != null ? r3(raceTimeOf(r, ctx) - raceTimeOf(winnerRow, ctx)) : null),
@@ -617,11 +634,16 @@ export function scoreDriverOfTheWeek(record, ratings = {}, config = DOTW_CONFIG)
     };
   });
 
-  const ranked = candidates
+  const byScore = candidates
     .filter((c) => c.eligible)
     .sort((a, b) => b.score - a.score || b.components.expectations - a.components.expectations || a.finishPos - b.finishPos);
+  // A points finish is required: points finishers rank ahead of everyone else (waived if none)
+  const inPoints = (c) => num(cfg.result.points[c.finishPos - 1], 0) > 0;
+  const scorers = cfg.requirePoints ? byScore.filter(inPoints) : byScore;
+  const ranked = scorers.length ? [...scorers, ...byScore.filter((c) => !scorers.includes(c))] : byScore;
   const top = ranked[0];
-  const winner = top && top.score >= cfg.minScore ? top : null;
+  // Finishing well is not enough on its own: the drive must stand out beyond the result
+  const winner = top && top.performance >= cfg.minScore ? top : null;
   return {
     candidates: [...ranked, ...candidates.filter((c) => !c.eligible)],
     winner,

@@ -44,13 +44,15 @@ export const REGULATIONS = {
       ],
       softSets: 2,
       mediumSets: 4,
+      /** Every Sprint Qualifying run must start on a new set of the mandated compound. */
+      requireNewSets: true,
     },
     /** Cars that reach the final stage. */
     finalStageCars: 10,
     /** A run: out lap (× lap time), flying lap, in lap (× lap time), then garage turnaround (minutes). */
     outLapFactor: 1.32,
     inLapFactor: 1.4,
-    garageTurnaroundMin: 3.5,
+    garageTurnaroundMin: 2,
     /** Chance a flying lap is deleted for track limits. */
     trackLimitsChance: 0.035,
     /** Car XP for completing each qualifying session. */

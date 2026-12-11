@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Timer, Play, ChevronRight, Flag, AlertTriangle, CircleCheck, CircleX, Users, Clock } from 'lucide-react';
-import { stageStandings, stageAdvice, qualiConfig, stageCompound } from '../../game/weekend/qualifyingSession.js';
+import { Timer, Play, ChevronRight, Flag, AlertTriangle, CircleCheck, CircleX, Users, Clock, RotateCcw, Warehouse, ListChecks, Plus } from 'lucide-react';
+import {
+  stageStandings, stageAdvice, qualiConfig, stageCompound, pendingDecision, nextDecisionMinute, runOutlook, RUN_FAILURES, normTyreSets,
+} from '../../game/weekend/qualifyingSession.js';
 import { planQualiStage, stageEntrants } from '../../game/weekend/sessionRunner.js';
 import { knockoutPlan } from '../../game/weekend/regulations.js';
 import { sessionConditions, gripAt } from '../../game/weekend/conditions.js';
@@ -19,7 +21,7 @@ import {
 
 const QUALI_RATE = 0.8; // simulated minutes per second at 1×
 
-export function QualifyingCenter({ s, ctx, session, weather, onBegin, onRunStage, onConfirm, busy }: any) {
+export function QualifyingCenter({ s, ctx, session, weather, onBegin, onRunStage, onDecide, onConfirm, busy }: any) {
   const { wp } = ctx;
   const rec = wp.sessions?.[session.id];
   const cfg = qualiConfig(session.id);
@@ -58,7 +60,7 @@ export function QualifyingCenter({ s, ctx, session, weather, onBegin, onRunStage
   const stageIdx = rec.stageIndex;
   const stage = cfg.stages[stageIdx];
   if (rec.pendingStage && rec.stages?.[stageIdx]) {
-    return <StageLive key={`${session.id}-${stageIdx}`} s={s} ctx={ctx} session={session} cfg={cfg} stage={stage} result={rec.stages[stageIdx]} fieldSize={fieldSize} cond={cond} onConfirm={onConfirm} busy={busy} isLast={stageIdx === cfg.stages.length - 1} />;
+    return <StageLive key={`${session.id}-${stageIdx}`} s={s} ctx={ctx} session={session} cfg={cfg} stage={stage} result={rec.stages[stageIdx]} fieldSize={fieldSize} cond={cond} onConfirm={onConfirm} onDecide={onDecide} busy={busy} isLast={stageIdx === cfg.stages.length - 1} />;
   }
   return <StagePlan key={`${session.id}-${stageIdx}`} s={s} ctx={ctx} session={session} rec={rec} cfg={cfg} stage={stage} cond={cond} ko={ko} onRunStage={onRunStage} busy={busy} />;
 }
@@ -98,17 +100,24 @@ function StagePlan({ s, ctx, session, rec, cfg, stage, cond, ko, onRunStage, bus
           }
           const a = advice[d.name];
           const p = plans[d.name];
-          const sets = rec.tyreSets?.[d.name] || {};
+          const sets = normTyreSets(rec.tyreSets?.[d.name], session.id);
+          const compounds = ctx.wp.isWet ? ['Intermediate'] : ['Soft', 'Medium'];
           return (
-            <Panel key={d.name} title={d.name} code={carCode(d.name)} aside={<span className="ses-muted">Tyres left: {(ctx.wp.isWet ? ['Intermediate'] : ['Soft', 'Medium']).map((c) => `${c[0]}×${sets[c] ?? 0}`).join('  ')}</span>}>
+            <Panel key={d.name} title={d.name} code={carCode(d.name)} aside={<span className="ses-muted" title="New sets · used sets">Tyres: {compounds.map((c) => `${c[0]} ${sets[c] ?? 0} new${sets.used[c] ? ` + ${sets.used[c]} used` : ''}`).join(' · ')}</span>}>
               <div className="ses-field">
                 <span className="ses-label">Runs</span>
-                <div className="ses-seg">{[1, 2].map((n) => (
-                  <button key={n} type="button" className={`ses-seg-btn ${p.runs === n ? 'is-on' : ''}`} disabled={a && n > a.maxRuns} onClick={() => set(d.name, 'runs', n)}>{n} run{n > 1 ? 's' : ''}</button>
+                <div className="ses-seg">{[1, 2, 3].map((n) => (
+                  <button key={n} type="button" className={`ses-seg-btn ${p.runs === n ? 'is-on' : ''}`} disabled={a && n > a.maxRuns}
+                    title={a && n > a.maxRuns ? (n > a.runsByTime ? `Only ${a.runsByTime} run${a.runsByTime > 1 ? 's' : ''} fit in ${stage.minutes} minutes` : 'Not enough tyre sets') : undefined}
+                    onClick={() => set(d.name, 'runs', n)}>{n === 3 ? '3 runs (if time allows)' : `${n} run${n > 1 ? 's' : ''}`}</button>
                 ))}</div>
+                {a && <p className="ses-hint">{runPlanHint(a, p.runs, stage, rec.stageIndex, cfg)}</p>}
+                {a?.fitFor && a.fitFor[p.release]?.[p.runs] < p.runs && (
+                  <p className="ses-warnline"><AlertTriangle size={12} strokeWidth={1.75} />Only {a.fitFor[p.release][p.runs]} run{a.fitFor[p.release][p.runs] > 1 ? 's' : ''} fit{a.fitFor[p.release][p.runs] > 1 ? '' : 's'} with a {p.release} final release{p.release !== 'late' && a.fitFor.late?.[p.runs] > a.fitFor[p.release][p.runs] ? '. Release the final run late to fit more.' : '.'}</p>
+                )}
               </div>
               <div className="ses-field">
-                <span className="ses-label">{p.runs === 2 ? 'Final run release' : 'Release'}</span>
+                <span className="ses-label">{p.runs > 1 ? 'Final run release' : 'Release'}</span>
                 <div className="ses-release">
                   {(a?.options || []).map((o: any) => (
                     <button key={o.window} type="button" className={`ses-release-opt ${p.release === o.window ? 'is-on' : ''}`} onClick={() => set(d.name, 'release', o.window)}>
@@ -127,7 +136,7 @@ function StagePlan({ s, ctx, session, rec, cfg, stage, cond, ko, onRunStage, bus
                   ))}</div>
                 </div>
               )}
-              {!ctx.wp.isWet && stage.compounds.length === 1 && <p className="ses-note">{stage.compounds[0]} tyres are mandatory in {stage.id}.</p>}
+              {!ctx.wp.isWet && stage.compounds.length === 1 && <p className="ses-note">{stage.compounds[0]} tyres are mandatory in {stage.id}{a?.requireNew ? ', and every run needs a new set' : ''}.</p>}
             </Panel>
           );
         })}
@@ -141,7 +150,8 @@ function StagePlan({ s, ctx, session, rec, cfg, stage, cond, ko, onRunStage, bus
                 <li><span>Track evolution this stage</span><strong>−{first.evolutionGain.toFixed(3)} s</strong></li>
                 <li><span>Traffic peak</span><strong>{first.trafficPeak.cars} cars at {fmtClockMin(first.trafficPeak.minute)}</strong></li>
                 <li><span>Run length</span><strong>{first.runMinutes.toFixed(1)} min incl. turnaround</strong></li>
-                <li><span>Flying laps possible</span><strong>{first.maxRuns}</strong></li>
+                <li><span>Runs that fit the stage</span><strong>{first.runsByTime} (tyres allow {first.maxRuns})</strong></li>
+                <li><span>Failed lap</span><strong>Retry if time and a set allow</strong></li>
                 <li><span>Cut-off</span><strong>{ko.eliminated[rec.stageIndex] ? `Top ${ko.running[rec.stageIndex] - ko.eliminated[rec.stageIndex]} advance` : 'Pole position'}</strong></li>
               </ul>
               <p className="ses-note">Traffic is from the rival teams' planned runs in this stage. Later laps gain grip but risk traffic, and a lost final lap can't be recovered.</p>
@@ -156,7 +166,23 @@ function StagePlan({ s, ctx, session, rec, cfg, stage, cond, ko, onRunStage, bus
   );
 }
 
-function StageHeader({ session, cfg, stageIdx, cond, round, label, remaining, clock, minute, grip }: any) {
+/** One line on what a run count means for this car: time, tyres, cut-off. */
+function runPlanHint(a: any, runs: number, stage: any, stageIndex: number, cfg: any) {
+  const later = cfg.stages.length - 1 - stageIndex;
+  const newLeft = (a.newSets ?? 0) - runs;
+  const parts: string[] = [];
+  if (runs === 1) parts.push('One lap: a failed attempt needs a retry, and the time may not be there');
+  else if (runs === 2) parts.push('A banker lap, then a final attempt on the best track');
+  else parts.push('Three attempts if the clock allows; the earliest is dropped if it doesn\'t');
+  if (a.newSets != null) {
+    if (newLeft < 0) parts.push(a.requireNew ? 'not enough new sets' : `${-newLeft} run${-newLeft > 1 ? 's' : ''} on a used set (slower)`);
+    else if (later > 0) parts.push(`leaves ${newLeft} new ${a.compound.toLowerCase()} set${newLeft === 1 ? '' : 's'} for ${later === 1 ? cfg.stages[stageIndex + 1].id : `${cfg.stages[stageIndex + 1].id}–${cfg.stages[cfg.stages.length - 1].id}`}`);
+  }
+  if (a.cutSlots && stageIndex < cfg.stages.length - 1) parts.push(`expected around P${a.expectedRank} of ${a.cutSlots} through`);
+  return parts.join(' · ') + '.';
+}
+
+function StageHeader({ session, cfg, stageIdx, cond, round, label, remaining, clock, minute, grip, onEnd, endLabel = 'End of stage', paused = false }: any) {
   const stage = cfg.stages[stageIdx];
   return (
     <div className="ses-sessionbar">
@@ -176,16 +202,29 @@ function StageHeader({ session, cfg, stageIdx, cond, round, label, remaining, cl
       ) : <div className="ses-clock"><span className="ses-clock-time">{stage.minutes}:00</span><span className="ses-clock-label">stage length</span></div>}
       <div className="ses-count"><Users size={14} strokeWidth={1.6} /><strong>{remaining}</strong><em>drivers</em></div>
       <Conditions cond={cond} grip={grip ?? null} />
-      {clock && <PlaybackBar clock={clock} endLabel="End of stage" />}
+      {clock && <PlaybackBar clock={clock} endLabel={endLabel} onEnd={onEnd} disabled={paused} />}
     </div>
   );
 }
 
 /* ─── Live stage + classification ──────────────────────────────────────── */
 
-function StageLive({ s, ctx, session, cfg, stage, result, fieldSize, cond, onConfirm, busy, isLast }: any) {
+function StageLive({ s, ctx, session, cfg, stage, result, fieldSize, cond, onConfirm, onDecide, busy, isLast }: any) {
   const clock = usePlayback(stage.minutes + 2.2, { rate: QUALI_RATE }); // runs on past the flag to finish laps already started
   const minute = clock.minute;
+  // A failed lap of ours stops the clock until the player decides
+  const decision = pendingDecision(result, minute);
+  useEffect(() => {
+    if (decision) {
+      if (clock.playing) clock.setPlaying(false);
+      if (minute > decision.minute + 1e-6) clock.seek(decision.minute);
+    }
+  }, [decision?.name, decision?.runIndex, minute]);
+  const skipToNext = () => {
+    const next = nextDecisionMinute(result, minute);
+    if (next != null) { clock.seek(next); clock.setPlaying(false); } else clock.toEnd();
+  };
+  const decide = (name: string, d: any) => { onDecide?.(name, d); if (!clock.done) clock.setPlaying(true); };
   const shown = Math.min(minute, stage.minutes);
   const tower = useMemo(() => stageStandings(result, minute, fieldSize), [result, Math.floor(minute * 8)]);
   const playerTeam = s.team?.name;
@@ -214,7 +253,10 @@ function StageLive({ s, ctx, session, cfg, stage, result, fieldSize, cond, onCon
 
   return (
     <div className="ses-root ses-quali">
-      <StageHeader session={session} cfg={cfg} stageIdx={result.stageIndex} cond={cond} round={ctx.round} label={done ? 'Classification' : 'Live timing'} remaining={result.rows.length} clock={clock} minute={shown} grip={grip} />
+      <StageHeader session={session} cfg={cfg} stageIdx={result.stageIndex} cond={cond} round={ctx.round} label={done ? 'Classification' : 'Live timing'} remaining={result.rows.length} clock={clock} minute={shown} grip={grip}
+        onEnd={skipToNext} endLabel={nextDecisionMinute(result, minute) != null ? 'Skip to next call' : 'End of stage'} paused={Boolean(decision)} />
+      {decision && <RetryDecision d={decision} stage={stage} busy={busy} onDecide={decide} />}
+      {ours.length > 0 && <RunManager result={result} ours={ours} tower={tower} minute={minute} stage={stage} done={done} busy={busy || Boolean(decision)} onDecide={decide} />}
       <div className="ses-grid2">
         <Panel title={done ? `${stage.id} classification` : 'Timing'} code="01" className="ses-tower-panel"
           aside={tower.eliminations ? <span className="ses-muted">Bottom {tower.eliminations} {done ? 'eliminated' : 'in the drop zone'}</span> : <span className="ses-muted">Pole shoot-out</span>}>
@@ -233,7 +275,7 @@ function StageLive({ s, ctx, session, cfg, stage, result, fieldSize, cond, onCon
                       <td className="num"><strong className={r.pos === 1 && r.best != null ? 'is-purple' : ''}>{fmtLap(r.best)}</strong></td>
                       <td className="num">{r.pos === 1 ? '' : fmtGap(r.gap)}</td>
                       {[0, 1, 2].map((k) => <td key={k} className={`num ses-sec ${sectorClass(r, k, secs?.[k] ?? null)}`}>{fmtSec(secs?.[k] ?? null)}</td>)}
-                      <td className={`num ${!r.lastValid ? 'is-deleted' : ''}`} title={!r.lastValid ? 'Lap deleted (track limits)' : undefined}>{fmtLap(r.last)}</td>
+                      <td className={`num ${!r.lastValid ? 'is-deleted' : ''}`} title={r.lastFailure ? (RUN_FAILURES as any)[r.lastFailure]?.label : undefined}>{r.lastAborted ? <em className="ses-muted">{r.lastFailure === 'flag' ? 'No lap' : 'Aborted'}</em> : fmtLap(r.last)}</td>
                       <td>{r.compound ? <TyreBadge compound={r.compound} /> : '–'}</td>
                       <td><em className={`ses-status is-${r.status.split(' ')[0].toLowerCase()}`}>{done ? (elim ? 'Eliminated' : tower.eliminations ? 'Through' : `P${r.pos}`) : r.status}</em></td>
                     </motion.tr>
@@ -262,9 +304,9 @@ function StageLive({ s, ctx, session, cfg, stage, result, fieldSize, cond, onCon
                   <dl className="ses-kv">
                     <div><dt>Best</dt><dd>{fmtLap(r?.best)}</dd></div>
                     <div><dt>Status</dt><dd>{done ? '—' : r?.status}</dd></div>
-                    <div><dt>Flying laps left</dt><dd>{done ? 0 : r?.runsLeft + (r?.status === 'Out lap' ? 1 : 0)}</dd></div>
+                    <div><dt>Flying laps done</dt><dd>{r?.laps ?? 0}</dd></div>
                     <div><dt>{tower.eliminations ? 'Vs cut-off' : 'Vs pole'}</dt><dd className={margin != null ? (margin < 0 ? 'is-up' : 'is-down') : ''}>{margin != null ? `${margin >= 0 ? '+' : ''}${margin.toFixed(3)}` : r?.pos === 1 ? 'Fastest' : '–'}</dd></div>
-                    <div><dt>Plan</dt><dd>{full?.plan ? `${full.plan.runs} run${full.plan.runs > 1 ? 's' : ''} · ${full.plan.release}` : '–'}</dd></div>
+                    <div><dt>Plan</dt><dd>{full?.plan ? `${full.plan.runs} run${full.plan.runs > 1 ? 's' : ''} · ${full.plan.release}` : '–'}{full?.plan?.requested > full?.plan?.runs ? <em> ({full.plan.requested} asked, {full.plan.runs} fit)</em> : null}</dd></div>
                     <div><dt>Traffic</dt><dd>{full?.runs.filter((x: any) => x.flyEnd <= minute && x.traffic > 0).map((x: any) => `+${x.traffic.toFixed(2)}s`).join(', ') || 'Clear'}</dd></div>
                   </dl>
                 </div>
@@ -287,5 +329,86 @@ function StageLive({ s, ctx, session, cfg, stage, result, fieldSize, cond, onCon
         </div>
       )}
     </div>
+  );
+}
+
+/* ─── Failed lap: send out again or stay in ────────────────────────────── */
+
+function RetryDecision({ d, stage, busy, onDecide }: any) {
+  const f = (RUN_FAILURES as any)[d.failure] || { label: 'Lap failed', detail: 'The attempt did not produce a usable lap.' };
+  const left = stage.minutes - d.minute;
+  const answer = (choice: string) => onDecide(d.name, { runIndex: d.runIndex, choice });
+  return (
+    <motion.section className="ses-decision" role="alertdialog" aria-labelledby="ses-decision-title" aria-describedby="ses-decision-body"
+      initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
+      <div className="ses-decision-head">
+        <AlertTriangle size={18} strokeWidth={1.75} />
+        <div>
+          <h3 id="ses-decision-title">{d.name}: {f.label}</h3>
+          <p id="ses-decision-body">{f.detail} {fmtClockMin(left)} left in {stage.id}.</p>
+        </div>
+      </div>
+      <ul className="ses-decision-facts">
+        {d.possible ? (
+          <>
+            <li><span>Back out</span><strong>with {fmtClockMin(Math.max(0, stage.minutes - d.release))} left</strong></li>
+            <li><span>Flying lap starts</span><strong>{fmtClockMin(Math.max(0, stage.minutes - d.flyStart))} before the flag</strong></li>
+            <li><span>Tyres</span><strong><TyreBadge compound={d.compound} /> {d.newSet ? 'New set' : 'Used set (slower)'}</strong></li>
+            {d.margin < 1 && <li className="is-warn"><span>Risk</span><strong>Tight: a slow out lap could miss the flag</strong></li>}
+          </>
+        ) : <li className="is-warn"><span>Another run</span><strong>{d.reason || 'Not possible'}</strong></li>}
+        {d.plannedLeft > 0 && <li><span>Still planned</span><strong>{d.plannedLeft} run{d.plannedLeft > 1 ? 's' : ''}{d.possible ? ' (may be pushed back or dropped if you go now)' : ''}</strong></li>}
+      </ul>
+      <div className="ses-decision-actions">
+        <button type="button" className="ses-btn is-primary" disabled={busy || !d.possible} onClick={() => answer('retry')}><RotateCcw size={15} strokeWidth={1.75} />Send Out Again</button>
+        {d.plannedLeft > 0 && <button type="button" className="ses-btn" disabled={busy} onClick={() => answer('plan')}><ListChecks size={15} strokeWidth={1.75} />Keep Plan</button>}
+        <button type="button" className="ses-btn" disabled={busy} onClick={() => answer('stay')}><Warehouse size={15} strokeWidth={1.75} />Stay In Garage</button>
+      </div>
+    </motion.section>
+  );
+}
+
+/* ─── Run management: our cars at a glance ─────────────────────────────── */
+
+function RunManager({ result, ours, tower, minute, stage, done, busy, onDecide }: any) {
+  const left = Math.max(0, stage.minutes - minute);
+  return (
+    <Panel title="Run management" code="RM" aside={<span className="ses-muted">{done ? 'Stage over' : `${fmtClockMin(left)} left in ${stage.id}`}</span>}>
+      <div className="ses-tablewrap">
+        <table className="ses-runs-table">
+          <thead><tr><th>Driver</th><th className="num">Runs</th><th className="num">Planned</th><th className="num">Best</th><th>Tyre</th><th>Status</th><th>Another run</th><th aria-label="Actions" /></tr></thead>
+          <tbody>
+            {ours.map((n: string) => {
+              const o = runOutlook(result, n, minute);
+              const r = tower.rows.find((x: any) => x.name === n);
+              if (!o) return null;
+              const sets = o.sets;
+              const inGarage = !o.live;
+              const canAsk = !done && inGarage && o.planned === 0 && !o.stopped && o.possible && minute < stage.minutes;
+              return (
+                <tr key={n} className={r?.danger ? 'is-danger' : ''}>
+                  <td><strong>{carCode(n)}</strong> <span className="ses-muted">P{r?.pos}</span></td>
+                  <td className="num">{o.completed}</td>
+                  <td className="num">{done ? '–' : o.planned}</td>
+                  <td className="num">{fmtLap(r?.best)}</td>
+                  <td>
+                    {o.compound ? <span className="ses-tyrecell"><TyreBadge compound={o.compound} />{o.newSet == null ? '' : o.newSet ? 'New' : 'Used'}</span> : '–'}
+                    {sets && <em className="ses-muted"> · {(result.isWet ? ['Intermediate'] : stage.compounds).map((c: string) => `${c[0]}${sets[c] ?? 0}`).join(' ')} new left</em>}
+                  </td>
+                  <td>{done ? '—' : o.stopped ? 'In garage (done)' : r?.status}</td>
+                  <td className={o.possible && !done ? 'is-up' : 'ses-muted'}>
+                    {done ? '—' : o.possible ? `Yes · can leave with ${fmtClockMin(Math.max(0, stage.minutes - (o.leaveAt ?? minute)))} left` : `No · ${o.reason}`}
+                  </td>
+                  <td>{canAsk && (
+                    <button type="button" className="ses-btn is-small" disabled={busy} onClick={() => onDecide(n, { extra: +minute.toFixed(3) })}><Plus size={13} strokeWidth={1.75} />Send out</button>
+                  )}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="ses-note">A failed lap stops the clock so you can send the car out again or keep it in. Up to two extra runs per stage, only while there's time to start a flying lap before the flag and a set to run.</p>
+    </Panel>
   );
 }

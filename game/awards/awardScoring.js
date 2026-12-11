@@ -36,18 +36,30 @@ const sat = (x, k) => (k > 0 ? 1 - Math.exp(-Math.max(0, x) / k) : 0);
 const unit = (v) => clamp((num(v, 0) + 1) / 2, 0, 1);
 
 export const SCORING_CONFIG = {
-  /** DOTW score that counts as a full "expectations" component (race winners of DOTW land 30–60). */
-  dotwFull: 45,
+  /**
+   * Car-relative DOTW score (the DOTW score without its race-result part, at most
+   * 75) that counts as a full "expectations" component.
+   */
+  dotwFull: 34,
   /** Points above the car's expected haul, per race, that move the points index from 0.5 to 1. */
   pointsSwingPerRace: 20,
   /** Spread of race grades that zeroes the consistency spread term. */
   consistencySd: 0.6,
 
   month: {
-    weights: { expectations: 0.28, finishing: 0.2, points: 0.17, qualifying: 0.17, consistency: 0.18 },
+    /**
+     * `scored` is the only absolute part: what was actually scored. The others
+     * are car-relative, so a driver beating a slow car still competes, but
+     * finishing outside the points can no longer outscore real results.
+     */
+    weights: { scored: 0.3, expectations: 0.2, finishing: 0.14, points: 0.1, qualifying: 0.1, consistency: 0.16 },
     penalties: { faultDnf: 8, dnf: 3, mistake: 1.5, cap: 20 },
     /** Share of the month's Grands Prix a driver must start. */
     minShare: 0.5,
+    /** Points per race that count as a full results score (a win every race). */
+    resultsFull: 25,
+    /** A winner must have scored points in the month (waived only if nobody did). */
+    requirePoints: true,
   },
   doty: {
     weights: { championship: 0.15, finishing: 0.18, expectations: 0.17, qualifying: 0.1, consistency: 0.1, results: 0.1, teammate: 0.12, dotw: 0.08 },
@@ -77,6 +89,7 @@ export const COMPONENT_LABELS = {
   consistency: "Consistency",
   championship: "Championship",
   results: "Wins and podiums",
+  scored: "Results (points scored)",
   teammate: "Teammate battle",
   dotw: "Driver of the Week awards",
   ydotw: "Young Driver of the Week awards",
@@ -232,6 +245,8 @@ export function scoreMonth(perRace, cfg = SCORING_CONFIG) {
   for (const a of aggregateFigures(perRace).values()) {
     if (a.starts < need) continue;
     const parts = {
+      // Square root: the first points count most (P10 ≈ 0.2, P6 ≈ 0.49, P2 ≈ 0.85, a win = 1)
+      scored: Math.sqrt(clamp(a.points / (a.starts * c.resultsFull), 0, 1)),
       expectations: clamp(a.dotwAvg / cfg.dotwFull, 0, 1),
       finishing: unit(a.raceAvg),
       points: pointsIndex(a, cfg),
@@ -240,7 +255,10 @@ export function scoreMonth(perRace, cfg = SCORING_CONFIG) {
     };
     candidates.push({ name: a.name, team: a.team, ...weigh(parts, c.weights, penaltyOf(a, c.penalties)), avgFinish: a.avgFinish, stats: statsOf(a), races: a.races.map((f) => ({ round: f.round, finishPos: f.finishPos, gridPos: f.gridPos, points: f.points, dotw: f.dotw })) });
   }
-  return { candidates: rank(candidates), races, minStarts: need };
+  const ranked = rank(candidates);
+  // Point scorers first: a pointless month cannot win while someone else scored
+  const scorers = c.requirePoints ? ranked.filter((x) => x.stats.points > 0) : ranked;
+  return { candidates: scorers.length ? [...scorers, ...ranked.filter((x) => !scorers.includes(x))] : ranked, races, minStarts: need };
 }
 
 // ─── Season awards ───────────────────────────────────────────────────────────

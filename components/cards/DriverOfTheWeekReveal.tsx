@@ -42,7 +42,8 @@ function raceGap(award: any) {
 function highlight(award: any): string | null {
   const d = award.details || {};
   const b = award.breakdown || {};
-  const top = DOTW_CATEGORIES.map((c) => ({ ...c, pts: b[c.key] ?? 0 })).sort((x, y) => y.pts - x.pts)[0];
+  // The result speaks for itself (it is on the card); the line explains what else the drive was built on
+  const top = DOTW_CATEGORIES.filter((c) => c.key !== 'result').map((c) => ({ ...c, pts: b[c.key] ?? 0 })).sort((x, y) => y.pts - x.pts)[0];
   if (!top || top.pts <= 0) return null;
   if (top.key === 'racecraft' && d.toughestDefence?.held) {
     const t = d.toughestDefence;
@@ -103,7 +104,7 @@ export function DriverOfTheWeekReveal({ award, appState, nextRoundName, kind = '
   ];
   const weights = award.weights || DOTW_CONFIG.weights;
   const parts = holistic
-    ? DOTW_CATEGORIES.map((c) => ({ ...c, pts: award.breakdown[c.key] ?? 0, max: Math.round((weights[c.key] ?? 0) * 100) }))
+    ? DOTW_CATEGORIES.map((c) => ({ ...c, pts: award.breakdown[c.key] ?? 0, max: Math.round((weights[c.key] ?? 0) * 100) })).filter((p) => p.max > 0) // older awards had no result part
     : [];
   const why = holistic ? highlight(award) : null;
 

@@ -459,3 +459,26 @@ html[data-theme="light"] .ses-root { --ty-soft: #d6363c; --ty-medium: #c49a12; -
 .ses-radio-toast.is-done { border-left-color: var(--hub-pos); }
 .ses-radio-toast.is-failed { border-left-color: var(--hub-warn, #f5b942); }
 .ses-radio-toast .ses-textbtn { height: 24px; padding: 0 6px !important; }
+
+/* ─── Qualifying: failed-lap decision + run management ─────────────────── */
+.ses-decision { display: grid; gap: 12px; padding: 16px 18px; border-radius: 10px; background: var(--hub-surf); border: 1px solid rgba(232, 197, 71, 0.45); box-shadow: inset 3px 0 0 var(--hub-warn); }
+.ses-decision-head { display: flex; gap: 12px; align-items: flex-start; color: var(--hub-warn); }
+.ses-decision-head h3 { margin: 0 0 4px; font-family: 'Formula1-Bold', sans-serif; font-size: 15px; color: var(--hub-t1); }
+.ses-decision-head p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--hub-t2); }
+.ses-decision-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; }
+.ses-decision-facts li { display: grid; gap: 2px; font-size: 12px; }
+.ses-decision-facts li span { font-size: 11px; color: var(--hub-t3); }
+.ses-decision-facts li strong { display: inline-flex; align-items: center; gap: 6px; font-family: 'Formula1-Bold', sans-serif; font-variant-numeric: tabular-nums; }
+.ses-decision-facts li.is-warn strong { color: var(--hub-warn); }
+.ses-decision-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ses-tablewrap { overflow-x: auto; }
+.ses-runs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ses-runs-table th { text-align: left; font-weight: normal; font-size: 11px; color: var(--hub-t3); padding: 0 8px 6px; white-space: nowrap; }
+.ses-runs-table td { padding: 8px; border-top: 1px solid var(--ses-line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ses-runs-table .num { text-align: right; }
+.ses-runs-table td.is-up { color: var(--hub-pos); }
+.ses-runs-table tr.is-danger td:first-child { box-shadow: inset 2px 0 0 var(--hub-neg); }
+.ses-tyrecell { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 720px) {
+  .ses-decision-actions .ses-btn { flex: 1 1 100%; }
+}

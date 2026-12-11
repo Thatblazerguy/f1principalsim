@@ -125,7 +125,8 @@ test('1. a 30-second win from pole is recognised through dominance alone', () =>
   assert.equal(d1.components.expectations, 0, 'met expectations: nothing for A');
   assert.equal(d1.components.placesGained, 0, 'P1 → P1: nothing for D');
   assert.ok(d1.components.dominance >= 0.8, `dominance ${d1.components.dominance}`);
-  assert.ok(d1.breakdown.dominance >= 20, `dominance points ${d1.breakdown.dominance}`);
+  assert.ok(d1.breakdown.dominance >= 100 * DOTW_CONFIG.weights.dominance * 0.8, `dominance points ${d1.breakdown.dominance}`);
+  assert.equal(d1.components.result, 1, 'a win is a full race result');
   assert.equal(d1.details.lapsLed, LAPS);
   assert.equal(res.winner?.name, 'D1');
 });
@@ -267,7 +268,8 @@ test('11. a disqualified driver cannot win', () => {
 test('12. a race with nothing outstanding gives no award', () => {
   const res = scoreDriverOfTheWeek(gp());
   assertWellFormed(res);
-  assert.ok(res.candidates[0].score < DOTW_CONFIG.minScore, `best ${res.candidates[0].score}`);
+  // The winner still banks the race result, but nobody's drive stood out beyond it
+  for (const c of res.candidates.filter((x) => x.eligible)) assert.ok(c.performance < DOTW_CONFIG.minScore, `${c.name} ${c.performance}`);
   assert.equal(res.winner, null);
 });
 
@@ -279,11 +281,35 @@ test('results-only records still score on expectations and places', () => {
   assertWellFormed(res);
   assert.equal(res.winner.name, 'D15');
   assert.ok(pick(res, 'D15').score > 35);
-  assert.ok(pick(res, 'D1').score < 5);
+  assert.ok(pick(res, 'D1').performance < 5, 'P2 from pole: only the result scores');
   // No lap or battle data: those categories are zero, never invented
   assert.equal(pick(res, 'D15').components.racecraft, 0);
   assert.equal(pick(res, 'D1').components.dominance, 0);
   assert.equal(res.context.hasBattleData, false);
+});
+
+test('a points finish is required: a huge drive to P17 never wins Driver of the Week', () => {
+  // D20 (slowest car) climbs from P20 to P11 and D19 to P17: giant over-performances outside the points
+  const lone = scoreDriverOfTheWeek(race({ D20: { gridPos: 20, finishPos: 11 }, D19: { gridPos: 19, finishPos: 17 } }));
+  assert.ok(pick(lone, 'D20').score > pick(lone, 'D1').score - pick(lone, 'D1').breakdown.result, 'the best drive was D20');
+  assert.equal(lone.winner, null, 'nobody in the points stood out: no award rather than a P11 or P17 winner');
+  // With a standout drive in the points as well (D9: P9 → P5), that driver wins
+  const rec = race({ D20: { gridPos: 20, finishPos: 11 }, D19: { gridPos: 19, finishPos: 17 }, D9: { gridPos: 9, finishPos: 5 } });
+  const res = scoreDriverOfTheWeek(rec);
+  assertWellFormed(res);
+  assert.equal(res.winner?.name, 'D9');
+  // Points finishers rank first, so the runners-up list reads in award order too
+  const firstOut = res.candidates.findIndex((c) => c.eligible && c.finishPos > 10);
+  assert.ok(res.candidates.slice(0, firstOut).every((c) => c.finishPos <= 10));
+  assert.equal(pick(res, 'D20').components.result, 0, 'P11 scores no race result');
+  assert.ok(pick(res, 'D20').performance > pick(res, 'D9').performance, 'its drive is still recognised in the breakdown');
+});
+
+test('the race result scores by points: P1 full, P10 a little, P11 nothing', () => {
+  const res = scoreDriverOfTheWeek(race({}));
+  assert.equal(pick(res, 'D1').components.result, 1);
+  assert.ok(Math.abs(pick(res, 'D10').components.result - Math.sqrt(1 / 25)) < 0.01);
+  assert.equal(pick(res, 'D11').components.result, 0);
 });
 
 test('losing places scores zero, never negative', () => {

@@ -69,11 +69,18 @@ export function dismissAnnouncement(state, id) {
 
 const raceKey = (season, round) => `${season}:${round}`;
 
+/**
+ * The car-relative part of a DOTW score (everything but the race result). The
+ * monthly and season awards score results separately, so they read this to
+ * avoid counting the finishing position twice.
+ */
+const performanceScore = (c) => c.performance ?? Math.round((c.score - (c.breakdown?.result ?? 0)) * 10) / 10;
+
 function storeWeeklyScores(state, record, scored) {
   const a = ensureDriverAwards(state);
   const key = raceKey(scored.season, scored.round);
   const scores = {};
-  for (const c of scored.candidates) if (c.eligible && Number.isFinite(c.score)) scores[c.name] = c.score;
+  for (const c of scored.candidates) if (c.eligible && Number.isFinite(c.score)) scores[c.name] = performanceScore(c);
   a.weekly = a.weekly.filter((w) => w.key !== key);
   a.weekly.push({ key, season: scored.season, round: scored.round, day: raceDayOf(record), scores });
   if (a.weekly.length > WEEKLY_KEEP) a.weekly.splice(0, a.weekly.length - WEEKLY_KEEP);
@@ -85,7 +92,7 @@ function dotwScoresFor(state, record) {
   const hit = state.driverAwards.weekly.find((w) => w.key === raceKey(season, record.round));
   if (hit) return hit.scores;
   const { candidates } = scoreDriverOfTheWeek(record, {});
-  return Object.fromEntries(candidates.filter((c) => c.eligible).map((c) => [c.name, c.score]));
+  return Object.fromEntries(candidates.filter((c) => c.eligible).map((c) => [c.name, performanceScore(c)]));
 }
 
 const gpRecords = (state, season) => (state.raceHistory || [])
@@ -113,9 +120,9 @@ export function processYoungDriverOfTheWeek(state, record, scored) {
     if (!c.eligible) return false;
     const d = drivers.get(c.name);
     return d && isYoungDriver(d, startsBeforeRace(d, season, round));
-  });
+  }).sort((x, y) => y.score - x.score || x.finishPos - y.finishPos); // highest score, no points gate: a young driver can shine in a backmarker
   const top = young[0];
-  if (!top || !(top.score >= cfg.minScore)) return null;
+  if (!top || !(performanceScore(top) >= cfg.minScore)) return null;
 
   const d = drivers.get(top.name);
   const starts = startsBeforeRace(d, season, round);

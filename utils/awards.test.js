@@ -9,6 +9,7 @@ import {
   processGrandPrixAwards, processMonthlyAwards, processSeasonAwards, applySeasonAwardRewards, seasonAwards,
   featuredAward, driverAwardList, isAwardActive, pendingAnnouncements, dismissAnnouncement, AWARDS,
 } from '../game/awards/index.js';
+import { raceFigures, scoreMonth } from '../game/awards/awardScoring.js';
 import { pointsFor } from '../game/weekend/regulations.js';
 import { getRoundRaceDay, getSeasonDate } from './seasonCalendar.js';
 import { hydrateState, state as liveState } from '../state.js';
@@ -192,6 +193,34 @@ test('Driver of the Month rewards consistency, not the most wins', () => {
   const [award] = processMonthlyAwards(st);
   assert.equal(award.driver, 'D11');
   assert.equal(award.stats.wins, 0);
+});
+
+test('Driver of the Month needs real results: P11s from the back of the grid never beat point scorers', () => {
+  const st = world(10);
+  // D19 (slowest car) qualifies P18 and finishes P11 every race: a big over-performance, zero points
+  for (let r = 1; r <= 3; r++) runGP(st, race({ D19: { gridPos: 18, finishPos: 11 } }, { round: r }));
+  st.season.currentDay = 32;
+  const [award] = processMonthlyAwards(st);
+  assert.notEqual(award.driver, 'D19');
+  assert.ok(award.stats.points > 0, `${award.driver} scored ${award.stats.points}`);
+  assert.ok(award.breakdown.scored > 0, 'points scored are part of the breakdown');
+  // Even when D19's car-relative score is the best, the pointless driver ranks below every scorer
+  const perRace = st.raceHistory.map((rec) => raceFigures(rec, {}));
+  const { candidates } = scoreMonth(perRace);
+  const d19 = candidates.findIndex((c) => c.name === 'D19');
+  assert.ok(candidates.slice(0, d19).every((c) => c.stats.points > 0));
+  assert.ok(candidates.slice(d19 + 1).every((c) => c.stats.points === 0));
+});
+
+test('Driver of the Month: a midfield driver beating the car still beats a front-runner who merely matches it', () => {
+  const st = world(10);
+  // D11 (car #6) finishes P3 three times; D1 (best car) finishes where expected (P1), D3 drops to P8
+  for (let r = 1; r <= 3; r++) runGP(st, race({ D11: { gridPos: 5, finishPos: 3 }, D3: { gridPos: 3, finishPos: 8 } }, { round: r }));
+  st.season.currentDay = 32;
+  const [award] = processMonthlyAwards(st);
+  assert.equal(award.driver, 'D11');
+  assert.equal(award.runnersUp[0].name, 'D1', 'the expected winner is still close behind');
+  assert.equal(award.stats.points, 45);
 });
 
 test('6. the monthly boost lasts for the whole announcement month and then expires', () => {

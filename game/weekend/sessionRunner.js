@@ -135,7 +135,8 @@ export function beginQualifying(s, ctx, sessionId) {
   if (!startSession(wp, sessionId)) return null;
   decideWeekendWeather(s, ctx);
   maybeParcFerme(s, ctx);
-  const drivers = ctx.teams[0].drivers.map((d) => d.name);
+  // Every car's sets are tracked through the session, so AI teams have to manage tyres too
+  const drivers = ctx.teams.flatMap((t) => t.drivers.map((d) => d.name));
   updateSession(wp, sessionId, {
     stageIndex: 0,
     stages: [],
@@ -160,7 +161,25 @@ export function planQualiStage(s, ctx, sessionId) {
   return planStage({
     teams, track: round, sessionId, stageIndex: rec.stageIndex, entrants: stageEntrants(ctx, rec),
     weekendContext: wp.weekendContext, isWet: Boolean(wp.isWet), seed: seedFor(wp, sessionId), appState: s,
+    tyreSets: rec.pendingStage ? rec.stageInput?.tyreStart || rec.tyreSets : rec.tyreSets,
   });
+}
+
+/**
+ * Run the stage from its saved inputs (plans, the player's decisions so far,
+ * tyre sets at the stage start) and store it. The same inputs give the same
+ * stage, so a decision replays everything before it unchanged.
+ */
+function storeStage(s, ctx, sessionId, input) {
+  const { wp } = ctx;
+  const rec = sessionRecord(wp, sessionId);
+  updateSession(wp, sessionId, { stageInput: input });
+  const planned = planQualiStage(s, ctx, sessionId);
+  const result = runStage(planned, input.plans, input.tyreStart, input.decisions);
+  const stages = [...(rec.stages || [])];
+  stages[rec.stageIndex] = { ...compactStage(result), fieldSize: planned.fieldSize };
+  updateSession(wp, sessionId, { stages, pendingStage: true, tyreSets: result.tyreSets, stageInput: input });
+  return stages[rec.stageIndex];
 }
 
 /** Run the current stage with the player's plans. Stored until confirmed. */
@@ -169,13 +188,33 @@ export function runQualiStage(s, ctx, sessionId, playerPlans = {}) {
   const rec = sessionRecord(wp, sessionId);
   if (!rec || rec.status !== "in_progress") return null;
   if (rec.pendingStage) return rec.stages[rec.stageIndex];
-  const planned = planQualiStage(s, ctx, sessionId);
-  const result = runStage(planned, playerPlans, rec.tyreSets || {});
-  const stages = [...(rec.stages || [])];
-  stages[rec.stageIndex] = { ...compactStage(result), fieldSize: planned.fieldSize };
-  const mySets = Object.fromEntries(Object.entries(result.tyreSets).filter(([n]) => ctx.teams[0].drivers.some((d) => d.name === n)));
-  updateSession(wp, sessionId, { stages, pendingStage: true, tyreSets: mySets });
-  return stages[rec.stageIndex];
+  const input = { plans: JSON.parse(JSON.stringify(playerPlans || {})), decisions: {}, tyreStart: JSON.parse(JSON.stringify(rec.tyreSets || {})) };
+  return storeStage(s, ctx, sessionId, input);
+}
+
+/**
+ * The player's call for one of their cars during the running stage:
+ *  - { runIndex, choice: "retry" | "stay" | "plan" } after a failed lap
+ *  - { extra: minute } one more run asked for from the garage
+ * The stage is replayed with it; laps before the decision don't change.
+ * A retry the clock or the tyres can't allow is never granted (the engine
+ * falls back to the plan, or ends the car's running).
+ */
+export function decideQualiRun(s, ctx, sessionId, driverName, decision) {
+  const { wp } = ctx;
+  const rec = sessionRecord(wp, sessionId);
+  if (!rec || rec.status !== "in_progress" || !rec.pendingStage || !rec.stageInput) return null;
+  if (!ctx.teams[0].drivers.some((d) => d.name === driverName)) return null;
+  const input = JSON.parse(JSON.stringify(rec.stageInput));
+  const mine = input.decisions[driverName] || (input.decisions[driverName] = { runs: {}, extras: [] });
+  if (decision?.extra != null) {
+    if (mine.extras.length >= 2) return rec.stages[rec.stageIndex];
+    mine.extras.push(+decision.extra);
+  } else if (["retry", "stay", "plan"].includes(decision?.choice) && Number.isInteger(decision.runIndex)) {
+    if (mine.runs[decision.runIndex] != null) return rec.stages[rec.stageIndex];
+    mine.runs[decision.runIndex] = decision.choice;
+  } else return null;
+  return storeStage(s, ctx, sessionId, input);
 }
 
 /**
@@ -189,7 +228,7 @@ export function confirmQualiStage(s, ctx, sessionId) {
   if (!rec || rec.status !== "in_progress" || !rec.pendingStage) return { done: false };
   const cfg = qualiConfig(sessionId);
   if (rec.stageIndex < cfg.stages.length - 1) {
-    updateSession(wp, sessionId, { stageIndex: rec.stageIndex + 1, pendingStage: false });
+    updateSession(wp, sessionId, { stageIndex: rec.stageIndex + 1, pendingStage: false, stageInput: undefined });
     return { done: false };
   }
   // Final stage: grid
@@ -206,7 +245,7 @@ export function confirmQualiStage(s, ctx, sessionId) {
   const result = { sessionId, isWet, grid: classification, stages: rec.stages, knockout: knockoutPlan(classification.length), carXp: xp };
   if (sessionId === "SQ") wp.sprintGrid = grid;
   else wp.grid = grid;
-  completeSession(wp, sessionId, result, { pendingStage: false });
+  completeSession(wp, sessionId, result, { pendingStage: false, stageInput: undefined });
   if (sessionId === "Q") {
     if (wp.weekendContext) wp.weekendContext.isWet = isWet;
     refreshRaceWeekendAfterQualifying(s, { grid, teams, weekendContext: wp.weekendContext });
