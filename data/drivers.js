@@ -1,6 +1,7 @@
 import { Driver } from "../game/driver.js";
 import { isDesktop } from "../lib/desktop.js";
-import { offlineHeadshot } from "./offlineAssets.js";
+import { offlineHeadshot, offlineFallbackHeadshot } from "./offlineAssets.js";
+import { FALLBACK_HEADSHOT_NAMES, fallbackHeadshotKey, fallbackHeadshotRemoteUrl } from "./fallbackHeadshots.js";
 import { AFFILIATED_DRIVERS, SERIES_LABELS } from "./affiliatedDrivers.js";
 import { baseOVRExact, initialPotential, potentialRating, ratingDeltaToUnits, toUnits } from "../game/driverRatings.js";
 import { DEV_ATTRIBUTE_KEYS } from "../game/driverDevelopment.js";
@@ -68,6 +69,7 @@ const STATIC_HEADSHOTS = {
   "Alex Albon": "A/ALEALB01_Alexander_Albon/alealb01",
   "Andrea Kimi Antonelli": "A/ANDANT01_Andrea%20Kimi_Antonelli/andant01",
   "Antonio Giovinazzi": "A/ANTGIO01_Antonio_Giovinazzi/antgio01",
+  "Brendon Hartley": "B/BREHAR01_Brendon_Hartley/brehar01",
   "Carlos Sainz": "C/CARSAI01_Carlos_Sainz/carsai01",
   "Charles Leclerc": "C/CHALEC01_Charles_Leclerc/chalec01",
   "Daniel Ricciardo": "D/DANRIC01_Daniel_Ricciardo/danric01",
@@ -78,6 +80,7 @@ const STATIC_HEADSHOTS = {
   "Gabriel Bortoleto": "G/GABBOR01_Gabriel_Bortoleto/gabbor01",
   "George Russell": "G/GEORUS01_George_Russell/georus01",
   "Isack Hadjar": "I/ISAHAD01_Isack_Hadjar/isahad01",
+  "Jack Aitken": "J/JACAIT01_Jack_Aitken/jacait01",
   "Jack Doohan": "J/JACDOO01_Jack_Doohan/jacdoo01",
   "Kevin Magnussen": "K/KEVMAG01_Kevin_Magnussen/kevmag01",
   "Lance Stroll": "L/LANSTR01_Lance_Stroll/lanstr01",
@@ -85,6 +88,7 @@ const STATIC_HEADSHOTS = {
   "Lewis Hamilton": "L/LEWHAM01_Lewis_Hamilton/lewham01",
   "Liam Lawson": "L/LIALAW01_Liam_Lawson/lialaw01",
   "Logan Sargeant": "L/LOGSAR01_Logan_Sargeant/logsar01",
+  "Marcus Ericsson": "M/MARERI01_Marcus_Ericsson/mareri01",
   "Max Verstappen": "M/MAXVER01_Max_Verstappen/maxver01",
   "Mick Schumacher": "M/MICSCH02_Mick_Schumacher/micsch02",
   "Nico Hulkenberg": "N/NICHUL01_Nico_Hulkenberg/nichul01",
@@ -93,6 +97,7 @@ const STATIC_HEADSHOTS = {
   "Oscar Piastri": "O/OSCPIA01_Oscar_Piastri/oscpia01",
   "Pierre Gasly": "P/PIEGAS01_Pierre_Gasly/piegas01",
   "Sergio Perez": "S/SERPER01_Sergio_Perez/serper01",
+  "Stoffel Vandoorne": "S/STOVAN01_Stoffel_Vandoorne/stovan01",
   "Valtteri Bottas": "V/VALBOT01_Valtteri_Bottas/valbot01",
   "Yuki Tsunoda": "Y/YUKTSU01_Yuki_Tsunoda/yuktsu01",
   "Zhou Guanyu": "G/GUAZHO01_Guanyu_Zhou/guazho01",
@@ -347,7 +352,16 @@ export function getDriverHeadshotUrl(nameOrDriver) {
   const known = STATIC_HEADSHOTS[name] || Object.entries(STATIC_HEADSHOTS).find(([n]) => resolveCanonicalDriverKey(n) === canonical)?.[1];
   // A local copy (assets/offline, used by the desktop app) wins over any remote URL.
   const local = known ? offlineHeadshot(known.split("/").pop()) : null;
-  return local || localDriver?.headshotUrl || profile?.headshot_url || (known ? F1_MEDIA_HEADSHOT(known) : buildHelmetAvatar());
+  if (local || localDriver?.headshotUrl || profile?.headshot_url || known) {
+    return local || localDriver?.headshotUrl || profile?.headshot_url || F1_MEDIA_HEADSHOT(known);
+  }
+
+  // No official headshot: use a fallback cutout or photo (local copy first), else the helmet.
+  const fallbackName = FALLBACK_HEADSHOT_NAMES.find(n => resolveCanonicalDriverKey(n) === canonical);
+  if (fallbackName) {
+    return offlineFallbackHeadshot(fallbackHeadshotKey(fallbackName)) || fallbackHeadshotRemoteUrl(fallbackName);
+  }
+  return buildHelmetAvatar();
 }
 
 /**

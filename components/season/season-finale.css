@@ -1,0 +1,172 @@
+/* Season finale: full-screen cinematic over the 3D stage (components/season/SeasonFinale.tsx). */
+.sf-root {
+  position: fixed; inset: 0; z-index: 2000; overflow: hidden;
+  background: #050506; color: #f2f2f2;
+  font-family: 'Formula1-Regular', sans-serif;
+  --gold: #d8b25a;
+}
+.sf-stage { position: absolute; inset: 0; }
+.sf-stage-fallback { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 70%, #1a1a1e 0%, #050506 70%); }
+.sf-vignette {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(5,5,6,0.82) 0%, rgba(5,5,6,0.2) 46%, rgba(5,5,6,0) 58%, rgba(5,5,6,0.35) 78%, rgba(5,5,6,0.8) 100%),
+    linear-gradient(0deg, rgba(5,5,6,0.9) 0%, rgba(5,5,6,0) 40%),
+    linear-gradient(180deg, rgba(5,5,6,0.7) 0%, rgba(5,5,6,0) 22%);
+}
+
+/* ── Progress and controls ── */
+.sf-top { position: absolute; top: 0; left: 0; right: 0; padding: 22px 40px 0; z-index: 3; }
+.sf-progress { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.sf-progress li { flex: 1; }
+.sf-progress button { display: block; width: 100%; height: 14px; padding: 5px 0; background: none; border: 0; cursor: pointer; }
+.sf-progress button::before { content: ''; display: block; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.18); }
+.sf-progress-fill { display: block; height: 3px; margin-top: -3px; border-radius: 2px; background: #fff; transform-origin: left; transform: scaleX(0); }
+@keyframes sf-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.sf-top-row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+.sf-eyebrow { font-family: 'Formula1-Bold', sans-serif; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255,255,255,0.6); }
+.sf-controls { display: flex; gap: 8px; align-items: center; }
+.sf-icon, .sf-skip, .sf-next, .sf-ghost {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.18); background: rgba(10,10,12,0.5); color: #f2f2f2;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: background 0.2s, border-color 0.2s, transform 0.15s;
+}
+.sf-icon { width: 34px; height: 34px; justify-content: center; padding: 0; }
+.sf-icon svg, .sf-skip svg, .sf-next svg, .sf-ghost svg, .sf-cta svg { flex-shrink: 0; }
+.sf-skip { height: 34px; padding: 0 14px; font-family: 'Formula1-Bold', sans-serif; font-size: 12px; }
+.sf-icon:hover, .sf-skip:hover, .sf-next:hover, .sf-ghost:hover { background: rgba(40,40,44,0.7); border-color: rgba(255,255,255,0.35); }
+.sf-icon:active, .sf-skip:active, .sf-next:active, .sf-ghost:active, .sf-cta:active { transform: scale(0.97); }
+.sf-icon:disabled { opacity: 0.3; cursor: default; }
+.sf-root button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.sf-nav { position: absolute; right: 40px; bottom: 34px; display: flex; gap: 10px; z-index: 3; }
+.sf-next { height: 40px; padding: 0 18px; font-family: 'Formula1-Bold', sans-serif; font-size: 13px; }
+
+/* ── Chapters ── */
+.sf-chapter { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.sf-chapter button, .sf-chapter a { pointer-events: auto; }
+.sf-center::before { content: ''; position: absolute; inset: 10% 15% 25%; z-index: -1; background: radial-gradient(ellipse at center, rgba(5,5,6,0.75) 0%, rgba(5,5,6,0) 70%); }
+.sf-ch-podium .sf-center::before, .sf-podium-wrap::before { display: none; }
+.sf-center { position: absolute; inset: 0; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px; }
+.sf-left { position: absolute; left: 64px; bottom: 96px; max-width: 620px; }
+.sf-right { position: absolute; right: 64px; bottom: 96px; max-width: 620px; text-align: right; }
+.sf-right .sf-stats { justify-content: flex-end; }
+
+.sf-kicker { font-family: 'Formula1-Bold', sans-serif; font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); margin: 0 0 18px; }
+.sf-mega { font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: clamp(44px, 8vw, 112px); line-height: 1; margin: 0; letter-spacing: -0.01em; }
+.sf-sub { font-size: 16px; line-height: 1.5; color: rgba(255,255,255,0.72); margin: 20px 0 0; max-width: 560px; }
+.sf-sub-left { margin-top: 8px; }
+.sf-h2 { font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: clamp(22px, 2.6vw, 34px); margin: 0 0 28px; }
+
+.sf-reveal { display: inline; }
+.sf-word { display: inline-block; white-space: nowrap; margin-right: 0.28em; }
+.sf-word:last-child { margin-right: 0; }
+.sf-mask { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: 0.06em; }
+.sf-mask > span { display: inline-block; }
+
+.sf-crown {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-family: 'Formula1-Bold', sans-serif; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gold);
+  margin-bottom: 18px;
+}
+.sf-crown::before { content: ''; width: 28px; height: 2px; background: currentColor; }
+.sf-right .sf-crown { flex-direction: row-reverse; }
+.sf-name { font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: clamp(32px, 4.6vw, 64px); line-height: 1.02; margin: 0; }
+.sf-name-sm { font-size: clamp(24px, 3vw, 40px); }
+.sf-champ-row { display: flex; align-items: center; gap: 22px; }
+.sf-team-line { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font-family: 'Formula1-Bold', sans-serif; font-size: 14px; color: rgba(255,255,255,0.75); }
+.sf-team-line i, .sf-step-who span i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+.sf-head { display: inline-block; flex-shrink: 0; border-radius: 50%; overflow: hidden; background: linear-gradient(180deg, #2a2a2e, #111113); box-shadow: 0 0 0 2px var(--ring), 0 12px 40px rgba(0,0,0,0.6); }
+.sf-head img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+.sf-stats { display: flex; gap: 34px; margin-top: 28px; }
+.sf-stat { display: flex; flex-direction: column; gap: 4px; }
+.sf-stat-v { font-family: 'Formula1-Wide', sans-serif; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.sf-stat-l { font-family: 'Formula1-Bold', sans-serif; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.sf-note { margin: 22px 0 0; font-size: 14px; line-height: 1.55; color: rgba(255,255,255,0.72); max-width: 520px; }
+.sf-right .sf-note { margin-left: auto; }
+.sf-note b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: #fff; }
+.sf-pill { display: inline-block; margin: 16px 0 0; padding: 6px 14px; border-radius: 999px; background: var(--gold); color: #141414; font-family: 'Formula1-Bold', sans-serif; font-size: 12px; }
+
+/* Podium */
+.sf-center.sf-podium-wrap { justify-content: flex-end; padding-bottom: 110px; }
+.sf-podium { display: grid; grid-template-columns: repeat(3, minmax(150px, 210px)); align-items: end; gap: 10px; }
+.sf-step { display: flex; flex-direction: column; align-items: center; }
+.sf-step-who { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 14px; }
+.sf-step-who strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 15px; margin-top: 6px; }
+.sf-step-who span { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,0.65); }
+.sf-step-who em { font-style: normal; font-family: 'Formula1-Bold', sans-serif; font-size: 13px; color: var(--gold); }
+.sf-step-block {
+  width: 100%; transform-origin: bottom; border-radius: 8px 8px 0 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.03));
+  border-top: 3px solid var(--team); display: flex; justify-content: center; padding-top: 12px;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.sf-step-1 .sf-step-block { border-top-color: var(--gold); background: linear-gradient(180deg, rgba(216,178,90,0.3), rgba(216,178,90,0.04)); }
+.sf-step-block span { font-family: 'Formula1-Wide', sans-serif; font-size: 34px; color: rgba(255,255,255,0.85); }
+.sf-ctable { list-style: none; margin: 28px 0 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.sf-ctable li { display: flex; gap: 10px; align-items: baseline; padding: 8px 14px; border-radius: 8px; background: rgba(10,10,12,0.6); border: 1px solid rgba(255,255,255,0.1); font-size: 13px; }
+.sf-ctable li.is-you { border-color: var(--gold); }
+.sf-ctable b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: var(--gold); }
+.sf-ctable em { font-style: normal; color: rgba(255,255,255,0.6); }
+
+/* Your season */
+.sf-team { bottom: 80px; max-width: 640px; }
+.sf-crown-team { color: inherit; }
+.sf-team-head { display: flex; align-items: center; gap: 22px; }
+.sf-grade {
+  flex-shrink: 0; width: 104px; height: 104px; border-radius: 18px; display: grid; place-items: center;
+  font-family: 'Formula1-Wide', sans-serif; font-size: 44px;
+  background: rgba(10,10,12,0.6); border: 2px solid var(--team); box-shadow: 0 0 40px color-mix(in srgb, var(--team) 35%, transparent);
+}
+.sf-prog { margin: 26px 0 0; padding: 14px 16px 10px; border-radius: 12px; background: rgba(10,10,12,0.55); border: 1px solid rgba(255,255,255,0.08); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sf-prog figcaption { display: flex; justify-content: space-between; font-family: 'Formula1-Bold', sans-serif; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-bottom: 6px; }
+.sf-prog svg { width: 100%; height: auto; display: block; }
+.sf-prog-grid { stroke: rgba(255,255,255,0.08); stroke-width: 1; }
+.sf-prog-tick { fill: rgba(255,255,255,0.4); font-size: 10px; font-family: 'Formula1-Bold', sans-serif; }
+
+/* Moments */
+.sf-moments-wrap { position: absolute; left: 64px; right: 64px; bottom: 96px; perspective: 1200px; }
+.sf-moments { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.sf-moment {
+  position: relative; padding: 18px 18px 20px; border-radius: 14px; overflow: hidden;
+  background: rgba(12,12,14,0.72); border: 1px solid rgba(255,255,255,0.1);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transform-origin: bottom;
+}
+.sf-moment::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--team, var(--gold)); }
+.sf-moment.is-grid::before { background: rgba(255,255,255,0.35); }
+.sf-moment.is-low::before { background: #e5484d; }
+.sf-moment-top { display: flex; justify-content: space-between; gap: 8px; font-family: 'Formula1-Bold', sans-serif; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.5); }
+.sf-tag { color: rgba(255,255,255,0.75); }
+.sf-moment-stat { font-family: 'Formula1-Wide', sans-serif; font-size: 30px; margin: 14px 0 6px; color: var(--team, var(--gold)); }
+.sf-moment.is-grid .sf-moment-stat { color: #fff; }
+.sf-moment.is-low .sf-moment-stat { color: #e5484d; }
+.sf-moment h3 { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 16px; margin: 0 0 6px; }
+.sf-moment p { margin: 0; font-size: 13px; line-height: 1.5; color: rgba(255,255,255,0.7); }
+
+/* Next season */
+.sf-cta-row { display: flex; gap: 12px; margin-top: 36px; }
+.sf-cta {
+  display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 24px; border-radius: 999px; border: 0; cursor: pointer;
+  background: #fff; color: #0b0b0d; font-family: 'Formula1-Bold', sans-serif; font-size: 14px; transition: transform 0.15s, background 0.2s;
+}
+.sf-cta:hover { background: var(--gold); }
+.sf-ghost { height: 48px; padding: 0 20px; font-family: 'Formula1-Bold', sans-serif; font-size: 13px; }
+
+@media (max-width: 760px) {
+  .sf-top { padding: 14px 16px 0; }
+  .sf-left, .sf-right, .sf-team { left: 20px; right: 20px; bottom: 90px; max-width: none; }
+  .sf-right { text-align: left; }
+  .sf-right .sf-stats { justify-content: flex-start; }
+  .sf-right .sf-crown { flex-direction: row; }
+  .sf-stats { gap: 18px; flex-wrap: wrap; }
+  .sf-stat-v { font-size: 24px; }
+  .sf-podium { grid-template-columns: repeat(3, 1fr); }
+  .sf-moments-wrap { left: 16px; right: 16px; bottom: 84px; top: 90px; overflow-y: auto; pointer-events: auto; }
+  .sf-nav { right: 16px; bottom: 20px; }
+  .sf-grade { width: 76px; height: 76px; font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-progress-fill { animation: none !important; }
+}

@@ -14,6 +14,7 @@ import { ensureDriverNumbers, applyChampionNumber, pendingChampionDecision } fro
 import { ChampionNumberOne } from "../components/numbers/ChampionNumberOne.tsx";
 import { ceremonyPending, seasonAwards } from "../game/awards/index.js";
 import { SeasonAwardsCeremony } from "../components/awards/AwardsUI.tsx";
+import { SeasonFinale, finaleSeen, markFinaleSeen } from "../components/season/SeasonFinale.tsx";
 import { mountLayout, HUB, glassCard, statCell, btn, btnClass, sectionLabel, pageTitle, pageSubtitle, statLabel, statValue, pill } from '../components/HubLayout.tsx';
 import { ShieldCheck, TrendingUp, Users, DollarSign, Activity, AlertCircle, ChevronRight, Target, CheckCircle, Zap, Star } from "lucide-react";
 import { motion } from 'framer-motion';
@@ -290,8 +291,9 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
     const s = state as any;
     const awardSeason = s.season.year || 1;
     // The season awards ceremony plays once per completed season; the report can replay it
-    // Awards ceremony → the champion's number 1 decision → season report
-    const [view, setView] = useState<'awards' | 'champion' | 'report' | 'headquarters' | 'setup'>(() => (ceremonyPending(s, awardSeason) ? 'awards' : pendingChampionDecision(s) ? 'champion' : 'report'));
+    // Season finale → awards ceremony → the champion's number 1 decision → season report
+    const afterFinale = () => (ceremonyPending(s, awardSeason) ? 'awards' : pendingChampionDecision(s) ? 'champion' : 'report');
+    const [view, setView] = useState<'finale' | 'awards' | 'champion' | 'report' | 'headquarters' | 'setup'>(() => (finaleSeen(s, awardSeason) ? afterFinale() : 'finale'));
     const [flashMessage, setFlashMessage] = useState(initialFlashMessage);
     const [keepSponsors, setKeepSponsors] = useState<boolean | null>(null);
     const [rosterTick, setRosterTick] = useState(0);
@@ -398,11 +400,21 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
 
     const isChecklistComplete = roster.length >= 2 && keepSponsors !== null;
 
+    if (view === 'finale') {
+      return (
+        <SeasonFinale appState={s} season={awardSeason} onDone={() => {
+          const first = !finaleSeen(s, awardSeason);
+          markFinaleSeen(s, awardSeason);
+          syncGame();
+          setView(first ? afterFinale() : 'report');
+        }} />
+      );
+    }
+
     if (view === 'awards') {
       return (
-        <div style={{ paddingBottom: '80px', maxWidth: '1200px', margin: '0 auto' }}>
-          <SeasonAwardsCeremony appState={s} season={awardSeason} onDone={() => { syncGame(); setView(pendingChampionDecision(s) ? 'champion' : 'report'); }} />
-        </div>
+        // Full-screen 3D awards night (a portal), so no page wrapper
+        <SeasonAwardsCeremony appState={s} season={awardSeason} onDone={() => { syncGame(); setView(pendingChampionDecision(s) ? 'champion' : 'report'); }} />
       );
     }
 
@@ -421,6 +433,9 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
           <div style={{ marginBottom: '40px' }}>
             {pageTitle(`Season ${s.season.year || 1} report`)}
             {pageSubtitle('Detailed audit of constructors standings, team performance, F1 TV shares, and sponsor payouts.')}
+            <button onClick={() => setView('finale')} className={btnClass('secondary')} style={btn('secondary', 'sm', { marginTop: '16px', marginRight: '8px' })}>
+              Replay season {awardSeason} finale
+            </button>
             {seasonAwards(s, awardSeason).length > 0 && (
               <button onClick={() => setView('awards')} className={btnClass('secondary')} style={btn('secondary', 'sm', { marginTop: '16px' })}>
                 Season {awardSeason} awards: {seasonAwards(s, awardSeason).map((a: any) => a.driver).filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i).join(', ')}

@@ -2,16 +2,9 @@ import React, { useState, useEffect, useRef } from "react";
 import { strategies } from "../data/strategies.js";
 import { getTrackStrategyProfile } from "../data/strategyProfiles.js";
 import { newRaceSeed } from "../game/raceEvents.js";
-import { updateStandings } from "../game/standings.js";
-import { recordRaceHistory } from "../game/raceHistory.js";
-import { processGrandPrixAwards, processSeasonAwards } from "../game/awards/index.js";
-import { processRaceDevelopment } from "../game/driverDevelopment.js";
-import { logDevelopmentEntries } from "../lib/developmentLog.js";
 import { state } from "../state.js";
-import { ensureTeamState, gainTeamXP, gainTeamCarXP, getActiveDrivers } from "../utils/teamState.js";
-import { processProjectCompletions } from "../utils/devProjects.js";
-import { applyRoundCarDevelopmentAll } from "../utils/carDevelopment.js";
-import { ensureFinanceState, generateRaceBonusChallenges, processFacilityProjects, processRaceFinance } from "../utils/financeSystem.js";
+import { ensureTeamState, getActiveDrivers } from "../utils/teamState.js";
+import { ensureFinanceState, generateRaceBonusChallenges, processFacilityProjects } from "../utils/financeSystem.js";
 import { syncGame } from "../lib/supabaseApi.js";
 import { getDriverHeadshotUrl } from "../data/drivers.js";
 import { getTrackWetProbability } from "../utils/raceBalance.js";
@@ -38,7 +31,6 @@ import { RaceDebriefPanel } from "../components/engineer/RaceDebriefPanel.tsx";
 import { WEEKEND_OPEN_EVENT, publishWeekendState, takePendingWeekendSession, type WeekendViewState } from "../components/weekend/weekendBridge.ts";
 import { buildPrediction } from "../game/strategy/strategyReview.js";
 import { requestWhatIf } from "../game/strategy/strategyClient.js";
-import { recordStrategyReviews } from "../lib/strategyLog.js";
 import { ensureEngineeringState, getActiveComponent, COMPONENT_CATALOG, applyGridPenalties } from "../utils/engineeringSystem.js";
 import { RACE_OBJECTIVES, generateUnifiedRaceWeekend, refreshRaceWeekendAfterQualifying, evaluateObjective } from "../utils/raceObjectives.js";
 export { RACE_OBJECTIVES };
@@ -62,31 +54,14 @@ import { getSessionState, getCircuitIntel } from "../utils/weekendModel.js";
 import { getCircuitFacts } from "../utils/driverProfileModel.js";
 import { ensureSetupLab } from "../game/setup/setupLab.js";
 import "../components/weekend/weekend.css";
-import { ensureWeekend } from "../game/weekend/weekendState.js";
-import { beginRace, completeGrandPrix, archiveWeekend, ensureContextDrivers } from "../game/weekend/sessionRunner.js";
+import { ensureWeekend, sessionsFrom, formatOf } from "../game/weekend/weekendState.js";
+import { beginRace, ensureContextDrivers } from "../game/weekend/sessionRunner.js";
+import { applyGrandPrixResult, officialClassification } from "../game/weekend/grandPrixFinish.js";
 import { SessionStage, PreviousWeekend } from "../components/session/SessionStage.tsx";
 import { rollWeekendAvailability, applyWeekendSubstitutes, pendingPlayerAbsence } from "../game/driverAvailability.js";
 import { planAiRookies, fp1Teams } from "../game/rookieFp1.js";
 import { ensureDriverNumbers } from "../game/driverNumbers.js";
 import { EmergencyNomination, WeekendLineupChanges } from "../components/availability/EmergencyNomination.tsx";
-
-function updateBestFinishes(results: any[]) {
-  const s = state as any;
-  if (!s.driverWins) s.driverWins = {};
-  if (!s.driverPodiums) s.driverPodiums = {};
-
-  results.forEach((entry: any, idx: number) => {
-    const finishPos = idx + 1;
-    const name = entry.driver.name;
-
-    if (entry.retired) return;
-    const currentBest = s.bestFinishes[name];
-    if (!currentBest || finishPos < currentBest) s.bestFinishes[name] = finishPos;
-
-    if (finishPos === 1) s.driverWins[name] = (s.driverWins[name] || 0) + 1;
-    if (finishPos <= 3) s.driverPodiums[name] = (s.driverPodiums[name] || 0) + 1;
-  });
-}
 
 // AI insights generator based on circuit and state
 const generateTrackInsights = (circuit: string, isWet: boolean | null, trackProfile: any) => {
@@ -385,40 +360,12 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     raceProcessing.current = true;
     setLoading(true);
     try {
-      const res = finalClassification.results;
-      gainTeamXP(s.team!, 25);
-      gainTeamCarXP(s.team!, 20);
-
-      const standingsBefore = JSON.parse(JSON.stringify(s.standings));
-
-      s.standings = updateStandings(res, s.standings);
-      updateBestFinishes(res);
-      recordRaceHistory(round!.round, round!.name, round!.circuit, res, s.standings, state, replayData, weekendProgress?.grid);
-      const devResult = processRaceDevelopment(state, s.raceHistory[s.raceHistory.length - 1], res);
-      if (devResult.processed) logDevelopmentEntries(state, devResult.entries);
-      const strategyReviews = recordStrategyReviews(state, weekendProgress, res, replayData, round);
-      // Driver of the Week + Young Driver of the Week, from one scoring pass (game/awards)
-      const { dotw: dotwAward, ydotw: youngAward } = processGrandPrixAwards(state, s.raceHistory[s.raceHistory.length - 1]);
-
-      const historyRecord = s.raceHistory[s.raceHistory.length - 1];
-
-      if (weekendProgress) {
-        weekendProgress.raceComplete = true;
-        weekendProgress.finalClassification = finalClassification;
-      }
+      // Shared with races simulated from the calendar (game/weekend/grandPrixFinish.js)
+      const out = weekendCtx ? applyGrandPrixResult(s, weekendCtx, finalClassification, replayData) : null;
+      if (!out) throw new Error('No weekend to apply the result to.');
+      const { res, standingsBefore, historyRecord, dotwAward, youngAward, strategyReviews, financeReport } = out;
       const objId = weekendProgress?.selectedObjective || 'points';
-      const financeReport = processRaceFinance(state, historyRecord, round);
-      if (weekendCtx) {
-        completeGrandPrix(s, weekendCtx, res, replayData);
-        archiveWeekend(s, weekendCtx);
-      }
-      applyRoundCarDevelopmentAll(state);
-      s.season.round += 1;
-      // After the final Grand Prix: the season awards are judged now, revealed in the offseason ceremony
-      try { processSeasonAwards(state); } catch (err) { console.error("Season awards failed", err); }
-      // Development projects arrive once their delivery round is reached
-      try { processProjectCompletions(state); } catch (err) { console.error("Project completion failed", err); }
-      
+
       setResultsData({ metric: 'time', res, grid: weekendProgress?.grid || null, replayData, objectiveId: objId, track: round, award: dotwAward, youngAward, strategyReviews, standingsBefore, standingsAfter: JSON.parse(JSON.stringify(s.standings)) });
       setView('results');
       validateFinalClassification(finalClassification, standingsBefore, s.standings, historyRecord);
@@ -436,8 +383,7 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
   const handleQuickRaceFinish = async (sim: any) => {
     const { finishers, replayData } = sim.finish();
     // Official classification: finishing order after post-race penalties, numbered
-    const results = finishers.map((f: any, i: number) => Object.freeze({ ...f, position: i + 1 }));
-    await handleRaceComplete(Object.freeze({ results: Object.freeze(results) }), replayData);
+    await handleRaceComplete(officialClassification(finishers), replayData);
   };
 
   const renderResults = () => {
@@ -585,7 +531,8 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
         statusMessage={statusMessage}
       />
 
-      {raceWindowOpen && <WeekendLineupChanges appState={s} round={round.round} teams={teams} />}
+      {/* Driver changes are a heads-up before the weekend starts: hidden once FP1 has begun */}
+      {raceWindowOpen && !sessionsFrom(weekendProgress, formatOf(weekendProgress)).FP1 && <WeekendLineupChanges appState={s} round={round.round} teams={teams} />}
       {pendingAbsence && (
         <EmergencyNomination
           appState={s} event={pendingAbsence} round={round}

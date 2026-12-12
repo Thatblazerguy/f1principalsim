@@ -46,6 +46,7 @@ const DEMO_SCREENS = {
   drivers:     async (root) => (await import("./screens/myDrivers.tsx")).renderMyDrivers(root),
   myDrivers:   async (root) => (await import("./screens/myDrivers.tsx")).renderMyDrivers(root),
   weekend:     async (root) => (await import("./screens/weekend.tsx")).renderWeekend(root),
+  calendar:    async (root) => (await import("./screens/calendar.tsx")).renderCalendar(root),
   fia:         async (root) => (await import("./fia/FIADashboard.tsx")).renderFIADashboard(root),
   history:     async (root) => (await import("./screens/history.tsx")).renderHistory(root),
   standings:   async (root) => (await import("./screens/leaderboard.tsx")).renderLeaderboard(root),
