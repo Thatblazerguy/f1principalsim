@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { constructorEntries } from "../utils/championshipModel.js";
+import React, { useState } from 'react';
 import { state } from "../state.js";
-import { drivers, getDriverHeadshotUrl } from "../data/drivers.js";
+import { drivers } from "../data/drivers.js";
 import { renderDashboard } from "./dashboard.tsx";
 import { getTeamRoster, getActiveDrivers, setTeamActiveDrivers, ensureTeamState } from "../utils/teamState.js";
 import { rotateSponsorOffers } from "../utils/sponsorDeals.js";
@@ -12,12 +11,12 @@ import { getRoundRaceDay } from "../utils/seasonTimeline.js";
 import { runSeasonEnd, applySeasonRollover, processEndOfSeasonFinancials } from "../game/seasonRollover.js";
 import { ensureDriverNumbers, applyChampionNumber, pendingChampionDecision } from "../game/driverNumbers.js";
 import { ChampionNumberOne } from "../components/numbers/ChampionNumberOne.tsx";
-import { ceremonyPending, seasonAwards } from "../game/awards/index.js";
+import { ceremonyPending } from "../game/awards/index.js";
 import { SeasonAwardsCeremony } from "../components/awards/AwardsUI.tsx";
 import { SeasonFinale, finaleSeen, markFinaleSeen } from "../components/season/SeasonFinale.tsx";
-import { mountLayout, HUB, glassCard, statCell, btn, btnClass, sectionLabel, pageTitle, pageSubtitle, statLabel, statValue, pill } from '../components/HubLayout.tsx';
-import { ShieldCheck, TrendingUp, Users, DollarSign, Activity, AlertCircle, ChevronRight, Target, CheckCircle, Zap, Star } from "lucide-react";
-import { motion } from 'framer-motion';
+import { mountLayout, HUB, glassCard } from '../components/HubLayout.tsx';
+import { AlertCircle, X } from "lucide-react";
+import { OffseasonHub } from "../components/offseason/OffseasonHub.tsx";
 import { SlideUp } from '../components/ui/motion.tsx';
 import { SeasonSetup } from '../components/ui/SeasonSetup.tsx';
 
@@ -293,10 +292,12 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
     // The season awards ceremony plays once per completed season; the report can replay it
     // Season finale → awards ceremony → the champion's number 1 decision → season report
     const afterFinale = () => (ceremonyPending(s, awardSeason) ? 'awards' : pendingChampionDecision(s) ? 'champion' : 'report');
-    const [view, setView] = useState<'finale' | 'awards' | 'champion' | 'report' | 'headquarters' | 'setup'>(() => (finaleSeen(s, awardSeason) ? afterFinale() : 'finale'));
+    const [view, setView] = useState<'finale' | 'awards' | 'champion' | 'report' | 'setup'>(() => (finaleSeen(s, awardSeason) ? afterFinale() : 'finale'));
     const [flashMessage, setFlashMessage] = useState(initialFlashMessage);
     const [keepSponsors, setKeepSponsors] = useState<boolean | null>(null);
     const [rosterTick, setRosterTick] = useState(0);
+    // The hub remounts after a signing or release; keep the tab the player was on
+    const [tab, setTab] = useState<'review' | 'lineup' | 'market'>('review');
 
     const roster = getTeamRoster(s.team!);
     const active = getActiveDrivers(s.team!);
@@ -316,36 +317,11 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
        return notes.length > 0 ? notes : ["Solid, reliable midfielder."];
     };
 
-    // Scouting Recommendation Stars
-    const getScoutStars = (d: any) => {
-       const ovr = getOvr(d);
-       if (ovr >= 88) return 5;
-       if (ovr >= 82) return 4;
-       if (ovr >= 75) return 3;
-       if (ovr >= 65) return 2;
-       return 1;
+    // Transfer quote: buy-out and acceptance chance for a contracted driver, salary for a free agent
+    const quote = (d: any) => {
+      const team = findAiTeamByDriver(d.name) || null;
+      return { team, cost: team ? getPoachCost(d, team) : d.salary, chance: team ? getPoachChance(d, team) : null };
     };
-
-    // Derived Season Review Stats
-    const sortedTeams = constructorEntries(s);
-    const constPos = sortedTeams.findIndex(t => t[0] === s.team!.name) + 1;
-    const teamPts = s.standings.teams[s.team!.name] || 0;
-    
-    // Sort AI teams by car level to determine expected finish
-    const sortedAiByCar = [...s.aiTeams].sort((a, b) => b.carPerformance - a.carPerformance);
-    const myCarRank = sortedAiByCar.filter(a => a.carPerformance > s.team!.carPerformance).length + 1;
-    
-    let seasonGrade = "C";
-    if (constPos === 0) { seasonGrade = "N/A"; }
-    else if (constPos < myCarRank) seasonGrade = "A+";
-    else if (constPos === myCarRank) seasonGrade = constPos <= 3 ? "A" : "B";
-    else if (constPos - myCarRank === 1) seasonGrade = "C";
-    else seasonGrade = "D";
-
-    // Engineer Review
-    const upgradeCount = s.team!.upgradeHistory?.length || 0;
-    const upgradeEfficiency = upgradeCount > 5 ? "Excellent" : upgradeCount > 2 ? "Average" : "Poor";
-    const aeroReadiness = s.team!.car?.aero > 70 ? "Strong" : "Requires focus";
 
     // AI Advisor Notes
     const advisorNotes = [];
@@ -363,6 +339,7 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
       setTeamActiveDrivers(s.team!, getTeamRoster(s.team!).slice(0, 2).map((driver: any) => driver.name));
       await syncGame();
       setFlashMessage(`${driverName} has been released from the squad.`);
+      setTab('lineup');
       setRosterTick(t => t + 1);
     };
 
@@ -395,10 +372,9 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
       setFlashMessage(oldTeam
         ? `${driver.name} has joined from ${oldTeam.name} for $${moveCost}M. Their former team signed a replacement from the talent pool.`
         : `${driver.name} has joined your team for $${moveCost}M.`);
+      setTab('lineup');
       setRosterTick(t => t + 1);
     };
-
-    const isChecklistComplete = roster.length >= 2 && keepSponsors !== null;
 
     if (view === 'finale') {
       return (
@@ -422,144 +398,6 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
       return <ChampionNumberOne appState={s} onDone={async () => { await syncGame(); setView('report'); }} />;
     }
 
-    if (view === 'report') {
-      const report = seasonReport;
-      if (!report) return <div style={{ color: HUB.textPrimary, padding: '40px', fontFamily: HUB.fontSans }}>Generating end-of-season report…</div>;
-
-      const totalPayout = report.prize + report.tvRights + report.sponsorTotal;
-
-      return (
-        <div style={{ paddingBottom: '80px', maxWidth: '1200px', margin: '0 auto' }}>
-          <div style={{ marginBottom: '40px' }}>
-            {pageTitle(`Season ${s.season.year || 1} report`)}
-            {pageSubtitle('Detailed audit of constructors standings, team performance, F1 TV shares, and sponsor payouts.')}
-            <button onClick={() => setView('finale')} className={btnClass('secondary')} style={btn('secondary', 'sm', { marginTop: '16px', marginRight: '8px' })}>
-              Replay season {awardSeason} finale
-            </button>
-            {seasonAwards(s, awardSeason).length > 0 && (
-              <button onClick={() => setView('awards')} className={btnClass('secondary')} style={btn('secondary', 'sm', { marginTop: '16px' })}>
-                Season {awardSeason} awards: {seasonAwards(s, awardSeason).map((a: any) => a.driver).filter((n: string, i: number, arr: string[]) => arr.indexOf(n) === i).join(', ')}
-              </button>
-            )}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '24px' }}>
-            {/* Card 1: Performance Evaluation */}
-            <div style={{ ...glassCard(), display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Target size={16} strokeWidth={1.5} color={HUB.textMuted} /> Car performance
-              </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '13px', color: HUB.textMuted }}>Constructor finish</span>
-                  <span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>P{report.position}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '13px', color: HUB.textMuted }}>Expected rank (car pace)</span>
-                  <span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>P{report.carRank}</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '13px', color: HUB.textMuted }}>Assessment</span>
-                  <span style={{
-                    fontSize: '13px',
-                    fontWeight: 400, fontFamily: HUB.fontBold,
-                    color: report.performanceEvaluation.includes('Overperformed') ? HUB.positive : 
-                           report.performanceEvaluation.includes('Underperformed') ? HUB.negative : HUB.textPrimary
-                  }}>
-                    {report.performanceEvaluation}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Card 2: ATR Handicap */}
-            <div style={{ ...glassCard(), display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Zap size={16} strokeWidth={1.5} color={HUB.textMuted} /> Aerodynamic testing allocation (ATR)
-              </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '13px', color: HUB.textMuted }}>Wind tunnel and CFD allocation</span>
-                  <span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>{Math.round(report.atrMultiplier * 100)}%</span>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: '13px', color: HUB.textMuted }}>R&D rate vs baseline</span>
-                  <span style={{
-                    fontSize: '13px',
-                    fontWeight: 400, fontFamily: HUB.fontBold,
-                    color: report.atrMultiplier > 1.0 ? HUB.positive : report.atrMultiplier < 1.0 ? HUB.negative : HUB.textPrimary
-                  }}>
-                    {report.atrMultiplier >= 1.0 ? `+${Math.round((report.atrMultiplier - 1.0) * 100)}%` : `-${Math.round((1.0 - report.atrMultiplier) * 100)}%`}
-                  </span>
-                </div>
-                <p style={{ fontSize: '12px', color: HUB.textFaint, margin: 0, lineHeight: 1.4 }}>
-                  Under FIA regulations, lower-placed teams receive higher testing allocations to enable field convergence.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Financial summary */}
-          <div style={{ ...glassCard(), marginBottom: '24px' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <DollarSign size={16} strokeWidth={1.5} color={HUB.textMuted} /> Season payouts
-            </h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: `1px solid ${HUB.border}`, paddingBottom: '12px' }}>
-                <div>
-                  <span style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, display: 'block' }}>F1 TV rights share</span>
-                  <span style={{ fontSize: '11px', color: HUB.textMuted }}>Distribution based on team presence and standings (all teams)</span>
-                </div>
-                <span style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontMono, color: HUB.positive }}>+${report.tvRights.toFixed(1)}M</span>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: `1px solid ${HUB.border}`, paddingBottom: '12px' }}>
-                <div>
-                  <span style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, display: 'block' }}>Constructor prize money</span>
-                  <span style={{ fontSize: '11px', color: HUB.textMuted }}>Based on final constructors standing (P{report.position}) (all teams)</span>
-                </div>
-                <span style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontMono, color: HUB.positive }}>+${report.prize.toFixed(1)}M</span>
-              </div>
-
-              {report.sponsorDetails.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <div>
-                      <span style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, display: 'block' }}>Sponsor renewal payouts</span>
-                      <span style={{ fontSize: '11px', color: HUB.textMuted }}>Loyalty bonuses and target payouts based on contract satisfaction</span>
-                    </div>
-                    <span style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontMono, color: HUB.positive }}>+${report.sponsorTotal.toFixed(1)}M</span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', padding: '12px', background: HUB.raised, borderRadius: '8px' }}>
-                    {report.sponsorDetails.map((sp: any, idx: number) => (
-                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                        <span style={{ color: HUB.textMuted }}>{sp.slot}: {sp.name}</span>
-                        <span style={{ color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>+${sp.payout.toFixed(1)}M</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px', paddingTop: '12px' }}>
-                <span style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary }}>Total payouts</span>
-                <span style={{ fontSize: '24px', fontWeight: 400, fontFamily: HUB.fontMono, color: HUB.positive }}>+${totalPayout.toFixed(1)}M</span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={() => setView('headquarters')}
-            className={btnClass('primary')}
-            style={btn('primary', 'md', { width: '100%' })}
-          >
-            Continue to offseason
-          </button>
-        </div>
-      );
-    }
-    
     if (view === 'setup') {
       return (
         <SeasonSetup 
@@ -580,244 +418,38 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
     }
 
     return (
-      <div style={{ paddingBottom: '80px', maxWidth: '1200px', margin: '0 auto' }}>
-        
-        {/* Header */}
-        <div style={{ marginBottom: '40px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div>
-            {pageTitle('Offseason')}
-            {pageSubtitle(`Review your performance and rebuild the team for Season ${(s.season.year || 1) + 1}.`)}
-          </div>
-          <div style={{ display: 'flex', gap: '16px' }}>
-            <div style={statCell()}>{statLabel('Available budget')}{statValue(`$${(s.team!.budget || 0).toFixed(1)}M`, s.team!.budget > 20 ? HUB.textPrimary : HUB.warning)}</div>
-          </div>
-        </div>
-
+      <>
+        <OffseasonHub
+          key={rosterTick}
+          appState={s}
+          report={seasonReport}
+          roster={roster}
+          activeNames={active.map((d: any) => d.name)}
+          candidates={candidates}
+          quote={quote}
+          scoutNotes={getScoutReport}
+          advisorNotes={advisorNotes}
+          keepSponsors={keepSponsors}
+          onSponsors={setKeepSponsors}
+          onRelease={handleRelease}
+          onSign={handleSign}
+          onSetup={() => setView('setup')}
+          onReplayFinale={() => setView('finale')}
+          onReplayAwards={() => setView('awards')}
+          initialTab={tab}
+        />
         {flashMessage && (
-          <div style={{ position: 'fixed', bottom: '32px', right: '32px', zIndex: 1000, maxWidth: '400px' }}>
+          <div role="status" style={{ position: 'fixed', bottom: '96px', right: '32px', zIndex: 1000, maxWidth: '400px' }}>
             <SlideUp>
               <div style={{ ...glassCard({ padding: '16px' }), display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.4)' }}>
                 <AlertCircle size={16} strokeWidth={1.5} color={HUB.textMuted} style={{ flexShrink: 0 }} />
-                <p style={{ fontSize: '14px', color: HUB.textPrimary, margin: 0, fontWeight: 400, lineHeight: 1.4 }}>{flashMessage}</p>
+                <p style={{ fontSize: '14px', color: HUB.textPrimary, margin: 0, fontWeight: 400, lineHeight: 1.4, flex: 1 }}>{flashMessage}</p>
+                <button type="button" onClick={() => setFlashMessage('')} aria-label="Dismiss" style={{ background: 'none', border: 0, color: HUB.textMuted, cursor: 'pointer', padding: 2 }}><X size={14} /></button>
               </div>
             </SlideUp>
           </div>
         )}
-
-        {/* --- SECTION 1: SEASON REVIEW & AI ADVISOR --- */}
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '24px', marginBottom: '40px' }}>
-           
-           {/* Season Review Hero */}
-           <div style={{ ...glassCard(), position: 'relative', overflow: 'hidden' }}>
-             <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 24px', display: 'flex', alignItems: 'center', gap: '8px' }}><Target size={16} strokeWidth={1.5} color={HUB.textMuted} /> Season {(s.season.year || 1)} Review</h3>
-             
-             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '24px' }}>
-               <div>
-                  <span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Season grade</span>
-                  <span style={{ fontSize: '28px', fontWeight: 400, fontFamily: HUB.fontBold, color: seasonGrade.includes('A') ? HUB.positive : seasonGrade === 'B' ? HUB.textPrimary : HUB.negative }}>{seasonGrade}</span>
-               </div>
-               <div>
-                  <span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Constructors</span>
-                  <span style={{ fontSize: '28px', fontWeight: 400, color: HUB.textPrimary, fontFamily: HUB.fontMono }}>{constPos > 0 ? `P${constPos}` : '-'}</span>
-               </div>
-               <div>
-                  <span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Points</span>
-                  <span style={{ fontSize: '28px', fontWeight: 400, color: HUB.textPrimary, fontFamily: HUB.fontMono }}>{teamPts}</span>
-               </div>
-               <div>
-                  <span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Car pace rank</span>
-                  <span style={{ fontSize: '28px', fontWeight: 400, color: HUB.textPrimary, fontFamily: HUB.fontMono }}>{myCarRank}</span>
-               </div>
-             </div>
-
-           </div>
-
-           {/* AI Advisor Panel */}
-           <div style={{ ...glassCard(), display: 'flex', flexDirection: 'column' }}>
-             <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Activity size={16} strokeWidth={1.5} color={HUB.textMuted} /> Board advisor</h3>
-             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {advisorNotes.map((note, i) => (
-                  <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                    <ChevronRight size={16} strokeWidth={1.5} color={HUB.textFaint} style={{ marginTop: '1px', flexShrink: 0 }} />
-                    <p style={{ fontSize: '13px', color: HUB.textMuted, margin: 0, lineHeight: 1.4 }}>{note}</p>
-                  </div>
-                ))}
-             </div>
-           </div>
-        </div>
-
-        {/* --- SECTION 2: TEAM SUMMARY & ENGINEERING --- */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: '24px', marginBottom: '40px' }}>
-          
-          <div style={{ gridColumn: 'span 8' }}>
-            <h3 style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: '8px' }}><Users size={18} strokeWidth={1.5} color={HUB.textMuted} /> Driver roster</h3>
-            {roster.length === 0 && <p style={{ fontSize: '14px', color: HUB.textMuted }}>No drivers under contract</p>}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {roster.map((driver: any) => {
-                const ovr = getOvr(driver);
-                return (
-                  <div key={driver.name} style={{ ...glassCard(), display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: '24px', alignItems: 'center' }}>
-                    <img src={getDriverHeadshotUrl(driver)} alt={driver.name} style={{ width: '80px', height: '80px', borderRadius: '8px', objectFit: 'cover', border: `1px solid ${HUB.border}` }} loading="lazy" />
-                    
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                        <h4 style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: 0 }}>{driver.name}</h4>
-                        <span style={{ ...pill(false) }}>Age {driver.age}</span>
-                      </div>
-                      <div style={{ display: 'flex', gap: '24px' }}>
-                        <div><span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Salary</span><span style={{ fontSize: '14px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>${driver.salary}M</span></div>
-                        <div><span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Market value</span><span style={{ fontSize: '14px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>${driver.market}M</span></div>
-                        <div><span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Role</span><span style={{ fontSize: '14px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontBold }}>{active.find(d => d.name === driver.name) ? 'Active' : 'Reserve'}</span></div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                      <div style={{ textAlign: 'center' }}>
-                         <span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block', marginBottom: '4px' }}>OVR</span>
-                         <span style={{ fontSize: '28px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>{ovr}</span>
-                      </div>
-                      <button onClick={() => handleRelease(driver.name)} className={btnClass('danger')} style={btn('danger', 'sm')}>Release</button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div style={{ gridColumn: 'span 4', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            <div style={{ ...glassCard() }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: '8px' }}><TrendingUp size={16} strokeWidth={1.5} color={HUB.textMuted} /> Engineering review</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Car performance</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>{s.team!.carPerformance}</span></div>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Upgrades this season</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>{upgradeCount}</span></div>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>R&D efficiency</span><span style={{ fontSize: '13px', color: upgradeEfficiency === 'Excellent' ? HUB.positive : upgradeEfficiency === 'Poor' ? HUB.warning : HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontBold }}>{upgradeEfficiency}</span></div>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Aero platform</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontBold }}>{aeroReadiness}</span></div>
-              </div>
-            </div>
-
-            <div style={{ ...glassCard() }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: '8px' }}><DollarSign size={16} strokeWidth={1.5} color={HUB.textMuted} /> Finances</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Current budget</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontMono }}>${s.team!.budget.toFixed(1)}M</span></div>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Driver salaries</span><span style={{ fontSize: '13px', color: HUB.negative, fontWeight: 400, fontFamily: HUB.fontMono }}>-${roster.reduce((sum: number, d: any) => sum + d.salary, 0)}M</span></div>
-                 <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: '13px', color: HUB.textMuted }}>Sponsor income projection</span><span style={{ fontSize: '13px', color: HUB.textPrimary, fontWeight: 400, fontFamily: HUB.fontBold }}>High</span></div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        {/* --- SECTION 3: TRANSFER MARKET SCOUTING --- */}
-        <div style={{ marginBottom: '40px' }}>
-          <h3 style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: '8px' }}><ShieldCheck size={18} strokeWidth={1.5} color={HUB.textMuted} /> Scouting</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px' }}>
-            {candidates.map((driver: any) => {
-              const currentTeam = findAiTeamByDriver(driver.name);
-              const rosterFull = roster.length >= 3;
-              const poachCost = currentTeam ? getPoachCost(driver, currentTeam) : driver.salary;
-              const canAfford = s.team!.budget >= poachCost;
-              const ovr = getOvr(driver);
-              const stars = getScoutStars(driver);
-              const reportNotes = getScoutReport(driver);
-
-              return (
-                <div key={driver.name} style={{ ...glassCard(), display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                     <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                        <img src={getDriverHeadshotUrl(driver)} alt={driver.name} style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover' }} loading="lazy" />
-                        <div>
-                           <h4 style={{ fontSize: '16px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 2px' }}>{driver.name}</h4>
-                           <p style={{ fontSize: '11px', color: HUB.textMuted, margin: 0 }}>{currentTeam ? `At ${currentTeam.name}` : "Free agent"} • Age {driver.age}</p>
-                        </div>
-                     </div>
-                     <div style={{ textAlign: 'right' }}>
-                        <span style={{ fontSize: '22px', fontWeight: 400, color: HUB.textPrimary, fontFamily: HUB.fontMono, display: 'block' }}>{ovr}</span>
-                        <div style={{ display: 'flex', gap: '2px', marginTop: '2px' }}>
-                          {Array.from({length: 5}).map((_, i) => (
-                             <Star key={i} size={11} strokeWidth={1.5} color={i < stars ? HUB.textPrimary : HUB.borderMid} fill={i < stars ? HUB.textPrimary : 'transparent'} />
-                          ))}
-                        </div>
-                     </div>
-                  </div>
-
-                  <div style={{ background: HUB.raised, padding: '12px', borderRadius: '8px' }}>
-                     <p style={{ fontSize: '12px', color: HUB.textFaint, margin: '0 0 8px', fontWeight: 400, fontFamily: HUB.fontRegular }}>Scout report</p>
-                     <ul style={{ margin: 0, paddingLeft: '16px', color: HUB.textMuted, fontSize: '12px', lineHeight: 1.4 }}>
-                       {reportNotes.map((note, i) => <li key={i} style={{ marginBottom: '4px' }}>{note}</li>)}
-                     </ul>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                     <div>
-                        <span style={{ fontSize: '11px', color: HUB.textMuted, display: 'block' }}>Transfer fee</span>
-                        <span style={{ fontSize: '14px', fontWeight: 400, color: canAfford ? HUB.textPrimary : HUB.negative, fontFamily: HUB.fontMono }}>${poachCost}M</span>
-                     </div>
-                     <button onClick={() => handleSign(driver)} disabled={rosterFull || !canAfford} className={btnClass('secondary')} style={btn('secondary', 'sm')}>
-                       {rosterFull ? 'Roster full' : !canAfford ? 'Cannot afford' : 'Sign driver'}
-                     </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* --- SECTION 4: PRE-SEASON CHECKLIST & LAUNCH --- */}
-        <div style={{ ...glassCard() }}>
-           <h3 style={{ fontSize: '18px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 24px', display: 'flex', alignItems: 'center', gap: '8px' }}><CheckCircle size={18} strokeWidth={1.5} color={HUB.textMuted} /> Pre-season checklist</h3>
-           
-           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '32px' }}>
-             
-             {/* Checklist Item: Drivers */}
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', background: HUB.raised, border: `1px solid ${roster.length >= 2 ? HUB.border : 'rgba(229,72,77,0.4)'}`, borderRadius: '8px' }}>
-               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                 {roster.length >= 2 ? <CheckCircle size={20} strokeWidth={1.5} color={HUB.positive} /> : <AlertCircle size={20} strokeWidth={1.5} color={HUB.negative} />}
-                 <div>
-                   <h4 style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 2px' }}>Driver lineup</h4>
-                   <p style={{ fontSize: '12px', color: HUB.textMuted, margin: 0 }}>At least 2 contracted drivers are required to race</p>
-                 </div>
-               </div>
-               <span style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: roster.length >= 2 ? HUB.positive : HUB.negative }}>{roster.length}/2</span>
-             </div>
-
-             {/* Checklist Item: Sponsors */}
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', background: HUB.raised, border: `1px solid ${HUB.border}`, borderRadius: '8px' }}>
-               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                 {keepSponsors !== null ? <CheckCircle size={20} strokeWidth={1.5} color={HUB.positive} /> : <AlertCircle size={20} strokeWidth={1.5} color={HUB.textMuted} />}
-                 <div>
-                   <h4 style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 2px' }}>Sponsor obligations</h4>
-                   <p style={{ fontSize: '12px', color: HUB.textMuted, margin: 0 }}>Keep current sponsors or seek new partners</p>
-                 </div>
-               </div>
-               <div style={{ display: 'flex', gap: '8px' }}>
-                 <button onClick={() => setKeepSponsors(true)} aria-pressed={keepSponsors === true} className="hub-btn" style={btn('secondary', 'sm', keepSponsors === true ? { backgroundColor: HUB.accentSoft, borderColor: 'rgba(225,6,0,0.4)' } : {})}>Keep current</button>
-                 <button onClick={() => setKeepSponsors(false)} aria-pressed={keepSponsors === false} className="hub-btn" style={btn('secondary', 'sm', keepSponsors === false ? { backgroundColor: HUB.accentSoft, borderColor: 'rgba(225,6,0,0.4)' } : {})}>Seek new</button>
-               </div>
-             </div>
-
-             {/* Checklist Item: Budget */}
-             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px', background: HUB.raised, border: `1px solid ${s.team!.budget >= 0 ? HUB.border : 'rgba(229,72,77,0.4)'}`, borderRadius: '8px' }}>
-               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                 {s.team!.budget >= 0 ? <CheckCircle size={20} strokeWidth={1.5} color={HUB.positive} /> : <AlertCircle size={20} strokeWidth={1.5} color={HUB.negative} />}
-                 <div>
-                   <h4 style={{ fontSize: '14px', fontWeight: 400, fontFamily: HUB.fontBold, color: HUB.textPrimary, margin: '0 0 2px' }}>Budget approval</h4>
-                   <p style={{ fontSize: '12px', color: HUB.textMuted, margin: 0 }}>The team cannot start the season in debt</p>
-                 </div>
-               </div>
-               <span style={{ fontSize: '14px', fontWeight: 400, color: s.team!.budget >= 0 ? HUB.positive : HUB.negative, fontFamily: HUB.fontMono }}>${s.team!.budget.toFixed(1)}M</span>
-             </div>
-
-           </div>
-
-           <button 
-             onClick={() => setView('setup')} 
-             disabled={!isChecklistComplete || s.team!.budget < 0}
-             className={btnClass('primary')}
-             style={btn('primary', 'md', { width: '100%' })}>
-             Continue to season setup
-           </button>
-        </div>
-      </div>
+      </>
     );
   };
 

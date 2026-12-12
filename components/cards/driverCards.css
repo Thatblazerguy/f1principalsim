@@ -344,3 +344,28 @@
 
 /* Form label under the rating (components/ratings/ratings.css sets the colours) */
 .dc-form { font-size: 2.4cqw; padding: 0 1.2cqw; border-width: 1px; }
+
+/* ── Layout: the photo owns the right of the upper card, the rating rail the left,
+      so no label crosses the driver's face. ── */
+.dc-back { z-index: 0; }
+.dc-ghost-num { right: 4%; top: 6%; opacity: 0.55; }
+.dc-portrait { left: 27%; right: -6%; top: 5%; height: 56%; z-index: 1; }
+.dc-face.has-ed .dc-portrait { top: 13%; height: 49%; }
+.dc-face > .dc-content:not(.dc-back) { z-index: 2; }
+
+.dc-rail {
+  position: absolute; left: 4%; top: 7%; width: 25%;
+  display: flex; flex-direction: column; align-items: center; gap: 0.9cqw; text-align: center;
+}
+.dc-face.has-ed .dc-rail { top: 12%; }
+.dc-rail .dc-ovr { font-size: max(20px, 14.5cqw); }
+.dc-rail .dc-boost { font-size: max(7px, 3.4cqw); padding: 0.2cqw 1cqw; }
+/* Form reads as a coloured word, not a pill that spills over the photo */
+.dc-rail .dc-form {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0; border: 0; background: none; border-radius: 0;
+  font-family: 'Formula1-Bold', sans-serif; font-size: max(6px, 2.8cqw); letter-spacing: 0; text-transform: uppercase;
+}
+.dc-rail .dc-role { font-size: max(8px, 4.6cqw); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-face.has-ed .dc-dotw-banner { top: 2.2%; }
+.dc-face.has-ed .dc-ed-banner.is-champion { top: 1.6%; }

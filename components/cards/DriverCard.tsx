@@ -146,16 +146,17 @@ export function DriverCard({ model: m, headshot, selected = false, locked = fals
       <span className="dc-layer dc-sel-rim" aria-hidden />
       <span className="dc-layer dc-gap" aria-hidden />
       <span className="dc-layer dc-line" aria-hidden />
-      <span className="dc-layer dc-face" aria-hidden={onSelect ? true : undefined}>
+      <span className={`dc-layer dc-face ${m.edition ? 'has-ed' : ''}`} aria-hidden={onSelect ? true : undefined}>
         <span className="dc-pattern" />
         <span className="dc-team-wash" />
+        {/* Race number sits behind the photo so it never crosses the face */}
+        {m.number && <span className="dc-content dc-back" aria-hidden><span className="dc-ghost-num">{m.number}</span></span>}
 
         <motion.span className="dc-portrait" style={{ x: imgX, y: imgY, scale: imgScale }}>
           <img src={headshot} alt="" loading="lazy" draggable={false} />
         </motion.span>
 
         <span className="dc-content">
-          {m.number && <span className="dc-ghost-num" aria-hidden>{m.number}</span>}
           {m.edition && (
             <span className={`dc-dotw-banner dc-ed-banner is-${m.edition.id}`}>
               {m.edition.id === 'champion' && <Crown className="dc-ed-crown" aria-hidden />}
@@ -165,7 +166,7 @@ export function DriverCard({ model: m, headshot, selected = false, locked = fals
           )}
 
           {/* Left rail: rating, role, nationality, constructor, number */}
-          <span className="absolute left-[9%] top-[8%] flex flex-col items-center gap-[0.9cqw] text-center">
+          <span className="dc-rail">
             <span className="dc-ovr">{m.ovrText}</span>
             {(m.boost > 0 || m.formMod !== 0) && (
               <span className="dc-boost" title={`Base ${m.baseOvr}${m.formMod ? ` ${m.formMod > 0 ? '+' : ''}${m.formMod} ${m.form?.label ?? ''} form` : ''}${m.boost ? ` + ${m.boost} ${BOOST_LABEL[m.boostType ?? 'dotw'] ?? 'award'} boost` : ''} (temporary)`}>

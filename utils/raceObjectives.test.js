@@ -43,7 +43,7 @@ test('a stronger team is set a more ambitious target than a weaker one at the sa
   const aston = primaryOf(generateRaceObjectives(playAs('Aston Martin'), bahrain, false, { sims: SIMS }));
   assert.ok(merc.targetPosition < aston.targetPosition, `Mercedes P${merc.targetPosition} vs Aston P${aston.targetPosition}`);
   // The primary target is pitched where the odds are meaningful
-  assert.ok(merc.successProbability >= 40 && aston.successProbability >= 40);
+  assert.ok(merc.successProbability >= 40 && aston.successProbability >= 40, `merc ${merc.successProbability}% P${merc.targetPosition}, aston ${aston.successProbability}% P${aston.targetPosition}`);
 });
 
 test('success probabilities are simulated frequencies and follow the grid', () => {

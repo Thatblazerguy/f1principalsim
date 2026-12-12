@@ -116,77 +116,77 @@ export function createAiTeams() {
     createTeam(
       "Mercedes",
       95,
-      { powerUnit: "Mercedes", aero: 96, chassis: 95, reliability: 94, ovr: 95 },
+      { powerUnit: "Mercedes", aero: 95, chassis: 95, reliability: 93, ovr: 95 },
       ["George Russell", "Andrea Kimi Antonelli"],
       "Mick Schumacher"
     ),
     createTeam(
       "Ferrari",
-      93,
-      { powerUnit: "Ferrari", aero: 93, chassis: 94, reliability: 91, ovr: 93 },
+      92,
+      { powerUnit: "Ferrari", aero: 92, chassis: 92, reliability: 89, ovr: 92 },
       ["Lewis Hamilton", "Charles Leclerc"],
       "Antonio Giovinazzi"
     ),
     createTeam(
       "McLaren",
-      92,
-      { powerUnit: "Mercedes", aero: 91, chassis: 92, reliability: 93, ovr: 92 },
+      91,
+      { powerUnit: "Mercedes", aero: 90, chassis: 91, reliability: 89, ovr: 91 },
       ["Lando Norris", "Oscar Piastri"],
       "Leo Fornaroli"
     ),
     createTeam(
       "Red Bull Racing",
-      89,
-      { powerUnit: "RBPT-Ford", aero: 90, chassis: 88, reliability: 89, ovr: 89 },
+      91,
+      { powerUnit: "RBPT-Ford", aero: 92, chassis: 90, reliability: 88, ovr: 91 },
       ["Max Verstappen", "Isack Hadjar"],
       "Yuki Tsunoda"
     ),
     createTeam(
       "Haas",
-      86,
-      { powerUnit: "Ferrari", aero: 84, chassis: 86, reliability: 87, ovr: 86 },
+      81,
+      { powerUnit: "Ferrari", aero: 80, chassis: 82, reliability: 84, ovr: 81 },
       ["Esteban Ocon", "Oliver Bearman"],
       "Jack Doohan"
     ),
     createTeam(
       "Alpine",
-      85,
-      { powerUnit: "Mercedes", aero: 85, chassis: 83, reliability: 88, ovr: 85 },
+      84,
+      { powerUnit: "Mercedes", aero: 84, chassis: 83, reliability: 86, ovr: 84 },
       ["Pierre Gasly", "Franco Colapinto"],
       "Rafael Camara"
     ),
     createTeam(
       "Racing Bulls",
-      83,
-      { powerUnit: "RBPT-Ford", aero: 83, chassis: 85, reliability: 82, ovr: 83 },
+      85,
+      { powerUnit: "RBPT-Ford", aero: 84, chassis: 85, reliability: 90, ovr: 85 },
       ["Liam Lawson", "Arvid Lindblad"],
       "Nikola Tsolov"
     ),
     createTeam(
       "Williams",
-      82,
-      { powerUnit: "Mercedes", aero: 81, chassis: 82, reliability: 84, ovr: 82 },
+      80,
+      { powerUnit: "Mercedes", aero: 79, chassis: 81, reliability: 83, ovr: 80 },
       ["Carlos Sainz", "Alex Albon"],
       "Colton Herta"
     ),
     createTeam(
       "Audi",
-      81,
-      { powerUnit: "Audi", aero: 79, chassis: 81, reliability: 82, ovr: 81 },
+      82,
+      { powerUnit: "Audi", aero: 81, chassis: 82, reliability: 81, ovr: 82 },
       ["Nico Hulkenberg", "Gabriel Bortoleto"],
       "Theo Pourchaire"
     ),
     createTeam(
       "Cadillac",
-      80,
-      { powerUnit: "Ferrari*", aero: 78, chassis: 79, reliability: 85, ovr: 80 },
+      76,
+      { powerUnit: "Ferrari*", aero: 76, chassis: 77, reliability: 72, ovr: 76 },
       ["Sergio Perez", "Valtteri Bottas"],
       "Zane Maloney"
     ),
     createTeam(
       "Aston Martin",
-      79,
-      { powerUnit: "Honda", aero: 88, chassis: 84, reliability: 65, ovr: 79 },
+      78,
+      { powerUnit: "Honda", aero: 82, chassis: 80, reliability: 62, ovr: 78 },
       ["Fernando Alonso", "Lance Stroll"],
       "Jak Crawford"
     ),
