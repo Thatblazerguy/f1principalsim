@@ -1,0 +1,123 @@
+/* Paddock news article: a printed-press look on the app's dark ground. */
+.na-page {
+  min-height: calc(100 * var(--vh, 1vh));
+  background: #060607;
+  color: #ededed;
+  padding: clamp(24px, 6vw, 72px) clamp(16px, 4vw, 40px) 80px;
+  font-family: 'Formula1-Regular', sans-serif;
+}
+.na-paper {
+  --na-team: #e10600;
+  max-width: 880px;
+  margin: 0 auto;
+  background: #f4f2ec;
+  color: #16161a;
+  border-radius: 6px;
+  padding: clamp(22px, 4vw, 48px);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  position: relative;
+}
+.na-masthead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 3px double #16161a;
+  padding-bottom: 12px;
+  margin-bottom: 26px;
+}
+.na-outlet { font-family: 'Formula1-Wide', sans-serif; font-size: clamp(14px, 2vw, 18px); text-transform: uppercase; letter-spacing: 0.02em; }
+.na-meta { font-size: 11px; color: #5a5a60; margin-left: auto; }
+.na-close {
+  border: 0; background: transparent; color: #16161a; cursor: pointer;
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  margin: -6px -8px 0 4px;
+}
+.na-close:hover { background: rgba(22, 22, 26, 0.08); }
+.na-close:focus-visible { outline: 2px solid #16161a; outline-offset: 2px; }
+
+.na-kicker {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: 'Formula1-Bold', sans-serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: #3a3a40;
+}
+.na-kicker-bar { width: 18px; height: 4px; background: var(--na-team); border-radius: 1px; }
+.na-headline {
+  font-family: 'Formula1-Bold', sans-serif;
+  font-weight: 400;
+  font-size: clamp(26px, 4.4vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  margin: 12px 0 14px;
+  text-wrap: balance;
+}
+.na-standfirst { font-size: clamp(15px, 1.7vw, 18px); line-height: 1.5; color: #3a3a40; margin: 0 0 24px; max-width: 680px; }
+
+.na-hero {
+  position: relative;
+  height: clamp(110px, 18vw, 170px);
+  border-radius: 4px;
+  overflow: hidden;
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--na-team) 92%, black) 0 58%, #111114 58% 100%);
+  display: flex; align-items: flex-end;
+  padding: 18px 22px;
+  margin-bottom: 28px;
+}
+.na-hero-name {
+  font-family: 'Formula1-Wide', sans-serif;
+  text-transform: uppercase;
+  color: #fff;
+  font-size: clamp(18px, 3.6vw, 34px);
+  line-height: 1;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  position: relative;
+}
+.na-hero-stripe {
+  position: absolute; right: 0; top: 0; bottom: 0; width: 34%;
+  background: repeating-linear-gradient(115deg, transparent 0 14px, rgba(255, 255, 255, 0.06) 14px 16px);
+}
+
+.na-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 36px; }
+@media (max-width: 720px) { .na-grid { grid-template-columns: 1fr; gap: 24px; } }
+.na-body p { font-size: 15.5px; line-height: 1.7; margin: 0 0 16px; color: #222227; }
+.na-dateline { font-family: 'Formula1-Bold', sans-serif; font-size: 12.5px; letter-spacing: 0.04em; }
+.na-quote {
+  margin: 22px 0;
+  padding: 2px 0 2px 18px;
+  border-left: 4px solid var(--na-team);
+}
+.na-quote p { font-family: 'Formula1-Bold', sans-serif; font-size: clamp(17px, 2vw, 20px); line-height: 1.4; margin: 0 0 8px; color: #16161a; }
+.na-quote cite { font-style: normal; font-size: 12px; color: #5a5a60; }
+
+.na-facts { border-top: 3px solid #16161a; padding-top: 12px; align-self: start; }
+.na-facts-title { font-family: 'Formula1-Bold', sans-serif; font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; }
+.na-facts dl { margin: 10px 0 0; }
+.na-facts dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid rgba(22, 22, 26, 0.12); font-size: 13px; }
+.na-facts dt { color: #5a5a60; }
+.na-facts dd { margin: 0; font-family: 'Formula1-Bold', sans-serif; text-align: right; font-variant-numeric: tabular-nums; }
+
+.na-cta-row { display: flex; justify-content: flex-end; margin-top: 18px; padding-top: 22px; border-top: 1px solid rgba(22, 22, 26, 0.14); }
+.na-cta {
+  display: inline-flex; align-items: center; gap: 10px;
+  height: 48px; padding: 0 22px; border: 0; border-radius: 6px; cursor: pointer;
+  background: #16161a; color: #fff;
+  font-family: 'Formula1-Bold', sans-serif; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+.na-cta:hover { background: color-mix(in srgb, var(--na-team) 70%, #16161a); }
+.na-cta:active { transform: translateY(1px); }
+.na-cta:focus-visible { outline: 2px solid var(--na-team); outline-offset: 3px; }
+
+.na-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(0, 0, 0, 0.7);
+  overflow-y: auto;
+  padding: clamp(16px, 5vh, 56px) 16px;
+}
+.na-overlay-inner { max-width: 880px; margin: 0 auto; }
+
+.na-link {
+  border: 0; padding: 0; background: none; cursor: pointer; text-align: left;
+  color: inherit; font: inherit; text-decoration: underline; text-decoration-color: rgba(161, 161, 166, 0.4); text-underline-offset: 3px;
+}
+.na-link:hover { color: var(--team-primary, #ededed); text-decoration-color: currentColor; }

@@ -12,6 +12,7 @@ import { DriverProfileModal } from './DriverProfileModal.tsx';
 import { RARITY_INFO, cardModel, type CardDriver, type Rarity } from '../cards/driverCardModel.ts';
 import '../cards/cardBase.css';
 import './createTeam.css';
+import { SetupModeSwitch, type SetupMode } from './TakeoverTeamView.tsx';
 
 // ─── Types (mirroring the data screens/setup.tsx owns) ───────────────────────
 export type TierOption = {
@@ -33,6 +34,8 @@ export type CreateTeamViewProps = {
   headshotFor: (d: DriverLike) => string;
   totalSigningFees: number; remainingBudget: number;
   canSubmit: boolean; loading: boolean; errorMsg: string; onNext: () => void;
+  principal?: string; onPrincipal?: (v: string) => void;
+  onSwitchMode?: (m: SetupMode) => void;
 };
 
 // ─── Presentation metadata ───────────────────────────────────────────────────
@@ -139,6 +142,7 @@ export function CreateTeamView(p: CreateTeamViewProps) {
           className="mb-10 grid gap-8 lg:mb-14 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end"
         >
           <div>
+            {p.onSwitchMode && <SetupModeSwitch mode="create" onChange={p.onSwitchMode} />}
             <div className="mb-5 flex flex-wrap items-center gap-3">
               <span className="ct-num inline-flex h-7 items-center gap-2 rounded-[4px] border border-white/10 bg-white/[0.04] px-2.5 text-[11px] tracking-[0.14em]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--ct-team)]" />2026 SEASON
@@ -203,6 +207,23 @@ export function CreateTeamView(p: CreateTeamViewProps) {
                       spellCheck={false}
                     />
                   </div>
+
+                  {p.onPrincipal && (
+                    <div>
+                      <label htmlFor="ct-principal" className="ct-eyebrow mb-2 block">Team Principal name <span className="normal-case tracking-normal text-[var(--ct-faint)]">(optional)</span></label>
+                      <input
+                        id="ct-principal"
+                        className="ct-input"
+                        type="text"
+                        maxLength={40}
+                        value={p.principal ?? ''}
+                        onChange={e => p.onPrincipal!(e.target.value)}
+                        placeholder="Your name"
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </div>
+                  )}
 
                   <div>
                     <span id="ct-budget-label" className="ct-eyebrow mb-2 block">Starting budget</span>

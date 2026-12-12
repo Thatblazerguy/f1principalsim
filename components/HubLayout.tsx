@@ -5,14 +5,14 @@ import {
   LayoutDashboard, Flag, Wrench, Users, Activity,
   Bell, FastForward, FolderOpen, ShoppingCart, Star,
   Trophy, CalendarDays, DollarSign, GraduationCap, History,
-  Menu, MoreHorizontal, X, Shield, Sun, Moon, Building2, ChevronRight, Radio, Hash
+  Menu, MoreHorizontal, X, Shield, Sun, Moon, Building2, ChevronRight, Radio, Hash, LogOut, Loader2
 } from 'lucide-react';
 import { resolveNextAction } from '../game/weekend/nextAction.js';
 import { WEEKEND_STATE_EVENT, requestWeekendSession, type WeekendViewState } from './weekend/weekendBridge.ts';
 import { state } from '../state.js';
 import { getTrackPath } from '../data/realTrackLayouts.js';
 import { canSimulateNextDay, simulateNextDay, formatSeasonDate } from '../utils/seasonTimeline.js';
-import { syncGame } from '../lib/supabaseApi.js';
+import { syncGame, logoutUser, getCurrentUserSession } from '../lib/supabaseApi.js';
 import { motion, AnimatePresence } from 'framer-motion';
 import { PageTransition, AnimatedNumber } from './ui/motion.tsx';
 import { CommandPalette, CommandPaletteTrigger } from './CommandPalette.tsx';
@@ -379,6 +379,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
   );
 
   // Save, then show every career (device and cloud) to switch or start another.
+  // (Also used by the profile menu.)
   const openSaves = async () => {
     try {
       await syncGame();
@@ -546,9 +547,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
           <button onClick={() => handleNav('standings')} className={btnClass('ghost')} aria-label="Standings" title="Standings" style={iconBtn('md')}>
             <Bell size={18} strokeWidth={1.5}/>
           </button>
-          <div style={{width:'32px', height:'32px', borderRadius:'50%', border:`1px solid ${HUB.border}`, background:HUB.raised, display:'flex', alignItems:'center', justifyContent:'center', fontSize:'12px', fontWeight:400, color:HUB.textPrimary, fontFamily:HUB.fontBold}}>
-            {state.team.name.substring(0,2).toUpperCase()}
-          </div>
+          <ProfileMenu onOpenSaves={openSaves} />
         </div>
       </header>
 
@@ -706,5 +705,95 @@ export function mountLayout(
     <HubLayout activeScreen={activeScreen} appRoot={appRoot} onSimulate={onSimulate}>
       {content}
     </HubLayout>
+  );
+}
+
+// ─── Profile menu (header avatar) ────────────────────────────────────────────
+/** Avatar button that opens a small account menu: who's signed in, saves, log out. */
+function ProfileMenu({ onOpenSaves }: { onOpenSaves: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const wrapRef = React.useRef<HTMLDivElement>(null);
+  const btnRef = React.useRef<HTMLButtonElement>(null);
+  const firstItemRef = React.useRef<HTMLButtonElement>(null);
+  const principal = (state.team as any)?.branding?.principal as string | undefined;
+  const initials = (principal?.trim() || state.team?.name || '?')
+    .split(/\s+/).filter(Boolean).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase();
+
+  useEffect(() => {
+    if (!open) return;
+    getCurrentUserSession().then(({ session }: any) => setEmail(session?.user?.id === 'offline-user' ? null : session?.user?.email ?? null)).catch(() => {});
+    firstItemRef.current?.focus();
+    const onDown = (e: MouseEvent) => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btnRef.current?.focus(); } };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  const logout = async () => {
+    setBusy(true);
+    try { await syncGame(); } catch (err) { console.error('Save before logout failed:', err); }
+    try { await logoutUser(); } catch (err) { console.error('Logout failed:', err); }
+    // A fresh page load returns to the landing screen with nothing from this career in memory.
+    window.location.reload();
+  };
+
+  const item: React.CSSProperties = {
+    display: 'flex', alignItems: 'center', gap: '10px', width: '100%', height: '36px', padding: '0 10px',
+    border: 0, borderRadius: '8px', background: 'transparent', cursor: 'pointer', textAlign: 'left',
+    fontSize: '13px', fontFamily: HUB.fontRegular, color: HUB.textPrimary,
+  };
+
+  return (
+    <div ref={wrapRef} style={{ position: 'relative' }}>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Account menu"
+        title="Account"
+        className="hub-profile-btn"
+        style={{ width: '32px', height: '32px', borderRadius: '50%', border: `1px solid ${open ? HUB.borderMid : HUB.border}`, background: HUB.raised, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 400, color: HUB.textPrimary, fontFamily: HUB.fontBold, cursor: 'pointer', padding: 0 }}
+      >
+        {initials}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            aria-label="Account"
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+            style={{
+              position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: '240px', zIndex: 60, transformOrigin: 'top right',
+              background: HUB.raised, border: `1px solid ${HUB.borderMid}`, borderRadius: '12px', padding: '6px',
+              boxShadow: '0 16px 40px rgba(0,0,0,0.35)',
+            }}
+          >
+            <div style={{ padding: '8px 10px 10px', borderBottom: `1px solid ${HUB.border}`, marginBottom: '6px' }}>
+              <p style={{ margin: 0, fontSize: '13px', color: HUB.textPrimary, fontFamily: HUB.fontBold, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {principal?.trim() || 'Team Principal'}
+              </p>
+              <p style={{ margin: '2px 0 0', fontSize: '12px', color: HUB.textFaint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {state.team?.name}{email ? ` · ${email}` : ' · Playing offline'}
+              </p>
+            </div>
+            <button ref={firstItemRef} type="button" role="menuitem" className="hub-menu-item" style={item} onClick={() => { setOpen(false); onOpenSaves(); }}>
+              <FolderOpen size={16} strokeWidth={1.5} /> Saves
+            </button>
+            <button type="button" role="menuitem" className="hub-menu-item" style={{ ...item, color: HUB.negative }} onClick={logout} disabled={busy}>
+              {busy ? <Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> : <LogOut size={16} strokeWidth={1.5} />}
+              {busy ? 'Saving and logging out…' : 'Log out'}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

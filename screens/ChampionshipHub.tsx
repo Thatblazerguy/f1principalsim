@@ -14,6 +14,8 @@ import { getChampionshipSeries, getBudgetSeries, getTeamProfile } from "../utils
 import { ChampionshipChart } from "../components/dashboard/ChampionshipChart.tsx";
 import { BudgetChart } from "../components/dashboard/BudgetChart.tsx";
 import { RivalDrawer } from "../components/dashboard/RivalDrawer.tsx";
+import { NewsArticleModal, type NewsArticleData } from "../components/news/NewsArticle.tsx";
+import { findNews } from "../game/news.js";
 
 import { renderWeekend } from "./weekend.js";
 import { renderOffice } from "./office.tsx";
@@ -33,6 +35,8 @@ import { renderFinance } from "./finance.tsx";
 export function ChampionshipHub({ appRoot, rerenderFn }) {
     const [, forceUpdate] = useReducer(x => x + 1, 0);
     const [rivalName, setRivalName] = useState<string | null>(null);
+    const [articleId, setArticleId] = useState<string | null>(null);
+    const openArticle = articleId ? (findNews(state, articleId) as NewsArticleData | null) : null;
 
     ensureTeamState(state.team);
     ensureSeasonTimeline(state);
@@ -180,7 +184,9 @@ export function ChampionshipHub({ appRoot, rerenderFn }) {
                             {notifications.map((n: any, idx: number) => (
                                 <div key={idx} style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: '12px', padding: '10px 0', borderTop: idx ? `1px solid ${HUB.border}` : 'none', fontSize: '13px', lineHeight: 1.45 }}>
                                     <span style={{ color: HUB.textFaint, fontFamily: HUB.fontBold, fontVariantNumeric: 'tabular-nums', fontSize: '12px' }}>Day {n.day}</span>
-                                    <span style={{ color: HUB.textMuted }}>{stripEmoji(n.message)}</span>
+                                    {n.articleId && findNews(state, n.articleId)
+                                        ? <button type="button" className="na-link" style={{ color: HUB.textPrimary }} onClick={() => setArticleId(n.articleId)}>{stripEmoji(n.message)}</button>
+                                        : <span style={{ color: HUB.textMuted }}>{stripEmoji(n.message)}</span>}
                                 </div>
                             ))}
                         </div>
@@ -281,6 +287,7 @@ export function ChampionshipHub({ appRoot, rerenderFn }) {
             </SlideUp>
 
             <RivalDrawer you={youProfile} rival={rivalProfile} onClose={() => setRivalName(null)} />
+            {openArticle && <NewsArticleModal article={openArticle} onClose={() => setArticleId(null)} />}
         </div>
     );
 }

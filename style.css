@@ -3177,3 +3177,9 @@ html.lenis, html.lenis body { height: auto; }
   .lx-footer { flex-direction: column; padding: 24px 16px; }
   .lx-ctas button { flex: 1 1 100%; }
 }
+
+/* Hub profile menu */
+.hub-menu-item:hover:not(:disabled),
+.hub-menu-item:focus-visible { background: rgba(127, 127, 127, 0.12) !important; outline: none; }
+.hub-menu-item:disabled { cursor: progress; opacity: 0.8; }
+.hub-profile-btn:focus-visible { outline: 2px solid var(--team-primary, #e10600); outline-offset: 2px; }
