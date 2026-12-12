@@ -21,6 +21,7 @@
  * Feed items carry deterministic keys and are de-duplicated against
  * state.seasonSim.seen, so pausing / resuming / reloading never repeats one.
  */
+import { scoutDueDays } from "../game/academyEngine.js";
 import { simulateNextDay, canSimulateNextDay, getRoundRaceDay, getSeasonDate, ensureSeasonTimeline } from "./seasonTimeline.js";
 import { generateRaceBonusChallenges, FACILITY_CATALOG } from "./financeSystem.js";
 import { generateUnifiedRaceWeekend } from "./raceObjectives.js";
@@ -153,6 +154,10 @@ export function getCalendarEvents(state, fromDay, toDay) {
     if (s.complete || s.dismissed || s.signed) continue;
     add(s.completionDay, { key: `scout:${s.id}`, type: "scouting", title: "Scouting report due", detail: `${s.regionLabel || s.regionKey} · ${s.tierLabel || s.tier}`, important: true });
   }
+  for (const t of scoutDueDays(state)) {
+    add(t.dueDay, { key: `scoutstaff:${t.scout}:${t.type}:${t.label}`, type: "scouting", title: "Scouting report due",
+      detail: `${t.scout} · ${t.type === "discover" ? `talent search in ${t.label}` : `evaluation of ${t.label}`}`, important: true });
+  }
 
   // Driver market: AI teams review line-ups every 14 days (processMarketDay)
   const lastAi = state.transferMarket?.lastAiDay || 0;
@@ -283,6 +288,7 @@ export function simulateSeasonDay(state) {
   const upgradesBefore = (state.team?.pendingUpgrades || []).map((u) => ({ ...u }));
   const facilitiesBefore = (state.finance?.facilityProjects || []).map((f) => ({ ...f }));
   const scoutsBefore = new Map((state.academy?.scouts || []).map((s) => [s.id, !!s.complete]));
+  const scoutLogBefore = new Set((state.academy?.scoutLog || []).map((r) => r.id));
   const newsIdsBefore = new Set((state.transferMarket?.news || []).map((n) => n.id));
 
   const tick = simulateNextDay(state);
@@ -328,6 +334,21 @@ export function simulateSeasonDay(state) {
     if (s.complete && scoutsBefore.has(s.id) && !scoutsBefore.get(s.id)) {
       item(`done:scout:${s.id}`, "scouting", `Scouting report in: ${s.regionLabel || s.regionKey}`, {
         dept: "Academy", detail: s.prospect ? `${s.prospect.name}, ${s.prospect.age ?? "?"}, is ready to review in the Academy.` : "A prospect is ready to review.", important: true,
+      });
+    }
+  }
+
+  // Scout department reports filed this tick: always stop the run so the player can act on them
+  for (const r of [...(state.academy?.scoutLog || [])].reverse()) {
+    if (scoutLogBefore.has(r.id)) continue;
+    if (r.kind === "discover") {
+      const n = r.names.length;
+      item(`scoutlog:${r.id}`, "scouting", `Scouting report: ${n} prospect${n === 1 ? "" : "s"} found in ${r.place}`, {
+        dept: "Academy", detail: `${r.scout} recommends ${r.names.join(", ")}. Review them in the Academy scouting tab.`, important: true,
+      });
+    } else {
+      item(`scoutlog:${r.id}`, "scouting", `Full scouting report on ${r.names[0]}`, {
+        dept: "Academy", detail: `${r.scout} has finished the evaluation. Ratings are now known precisely.`, important: true,
       });
     }
   }

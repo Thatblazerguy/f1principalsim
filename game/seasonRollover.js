@@ -34,6 +34,8 @@ import { SPONSOR_SLOTS, SLOT_BY_KEY } from "../data/sponsors.js";
 import { paySeasonBonuses } from "./sponsorship/bonuses.js";
 import { recordSeasonPositions } from "./sponsorship/registry.js";
 import { processSeasonAwards, applySeasonAwardRewards } from "./awards/index.js";
+import { openChampionDecision } from "./driverNumbers.js";
+import { assessSeasonCompliance } from "./rookieFp1.js";
 
 // ─── Tuning ──────────────────────────────────────────────────────────────────
 /** AI car OVR never goes above this in the offseason step. */
@@ -342,6 +344,12 @@ export function runSeasonEnd(state) {
   // Season awards are judged on the season as raced: before the market ages or moves anyone
   const awards = processSeasonAwards(state);
   const fin = processEndOfSeasonFinancials(state);
+  // The World Champion decides on number 1 (an AI champion decides now)
+  const championBefore = state.driverNumbers?.champion?.season === year;
+  const champion = openChampionDecision(state, state.season?.finalClassification?.drivers?.[0] || null);
+  // Rookie FP1 outings still owed are fined, once per season
+  const rookieAssessedBefore = Boolean(state.rookieFp1?.seasons?.[year]?.assessed);
+  const rookieFines = assessSeasonCompliance(state, year);
 
   // The market's season end ages and develops free agents/prospects. Record
   // who it touched so the rollover does not age them a second time if they
@@ -353,7 +361,8 @@ export function runSeasonEnd(state) {
     for (const [d, age] of before) if (typeof age === "number" && d.age > age && !aged.includes(d.name)) aged.push(d.name);
     state.season.marketAgedDrivers = aged;
   }
-  return { report: fin.report, changed: fin.changed || market.processed || Boolean(awards?.processed), year, awards };
+  const changed = fin.changed || market.processed || Boolean(awards?.processed) || (!championBefore && Boolean(champion)) || !rookieAssessedBefore;
+  return { report: fin.report, changed, year, awards, rookieFines };
 }
 
 // ─── Step 2: rollover (player starts the next season) ────────────────────────

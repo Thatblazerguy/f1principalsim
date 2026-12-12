@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test utils/*.test.js game/setup/*.test.js game/strategy/*.test.js game/weekend/*.test.js game/engineer/*.test.js game/sponsorship/*.test.js",
+    "test": "node --test game/*.test.js utils/*.test.js game/setup/*.test.js game/strategy/*.test.js game/weekend/*.test.js game/engineer/*.test.js game/sponsorship/*.test.js",
     "lint": "eslint .",
     "logos": "node scripts/buildSponsorLogos.mjs",
     "lint:fix": "eslint . --fix",

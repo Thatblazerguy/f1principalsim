@@ -11,6 +11,7 @@ import {
   usePlayback, PlaybackBar, Conditions, SessionTrack, LineChart, Panel, TeamStripe, Meter, Balance, TyreBadge,
   carCode, teamColor, fmtLap, fmtGap, fmtSec, fmtClockMin, type TrackMarker,
 } from './kit.tsx';
+import { RookieFp1Panel } from '../availability/RookieFp1Panel.tsx';
 
 /*
  * Free practice. Before the session the player picks a programme for each
@@ -21,17 +22,19 @@ import {
 
 const PRACTICE_RATE = 1.5; // simulated minutes per second at 1×
 
-export function PracticeCenter({ s, ctx, session, weather, onStart, onSkip, onComplete, busy }: any) {
+export function PracticeCenter({ s, ctx, session, weather, onStart, onSkip, onComplete, busy, blocked = null, onLineupChanged }: any) {
   const { wp, round, teams } = ctx;
   const rec = wp.sessions?.[session.id];
   const live = rec?.status === 'in_progress' ? rec.live : null;
-  if (!live) return <PracticePlan s={s} ctx={ctx} session={session} weather={weather} onStart={onStart} onSkip={onSkip} busy={busy} />;
+  // Re-keyed when the lineup changes (an FP1 rookie in or out) so each car gets a programme
+  const lineupKey = (teams[0]?.drivers || []).map((d: any) => d.name).join('|');
+  if (!live) return <PracticePlan key={lineupKey} s={s} ctx={ctx} session={session} weather={weather} onStart={onStart} onSkip={onSkip} busy={busy} blocked={blocked} onLineupChanged={onLineupChanged} />;
   return <PracticeLive key={session.id} s={s} round={round} teams={teams} session={session} live={live} weather={weather} wp={wp} onComplete={onComplete} busy={busy} />;
 }
 
 /* ─── Before the session: programmes ───────────────────────────────────── */
 
-function PracticePlan({ s, ctx, session, weather, onStart, onSkip, busy }: any) {
+function PracticePlan({ s, ctx, session, weather, onStart, onSkip, busy, blocked, onLineupChanged }: any) {
   const drivers = ctx.teams[0].drivers;
   const isWet = Boolean(ctx.wp.isWet);
   const cond = sessionConditions(weather, session.id, isWet);
@@ -50,6 +53,10 @@ function PracticePlan({ s, ctx, session, weather, onStart, onSkip, busy }: any) 
         </div>
         <Conditions cond={cond} grip={cond.gripStart} />
       </div>
+
+      {session.id === 'FP1' && (
+        <RookieFp1Panel appState={s} round={ctx.round} baseDrivers={(ctx.baseTeams || ctx.teams)[0].drivers} onChanged={onLineupChanged} />
+      )}
 
       <div className="ses-plan">
         {drivers.map((d: any) => (
@@ -81,9 +88,11 @@ function PracticePlan({ s, ctx, session, weather, onStart, onSkip, busy }: any) 
           </ul>
           <p className="ses-note">Setup and long-run programmes give the setup lab test runs at the end of the session. The setup can still change until {ctx.wp.format === 'sprint' ? 'Sprint Qualifying' : 'Qualifying'}.</p>
           <div className="ses-actions">
-            <button type="button" className="ses-btn is-primary" disabled={busy} onClick={() => onStart(progs)}><Play size={15} strokeWidth={1.75} />Start {session.short}</button>
-            <button type="button" className="ses-btn" disabled={busy} onClick={onSkip} title="Skip this session (no XP, no setup running)"><SkipForward size={15} strokeWidth={1.75} />Skip session</button>
+            <button type="button" className="ses-btn is-primary" disabled={busy || Boolean(blocked)} onClick={() => onStart(progs)}><Play size={15} strokeWidth={1.75} />Start {session.short}</button>
+            <button type="button" className="ses-btn" disabled={busy || Boolean(blocked)} onClick={onSkip} title="Skip this session (no XP, no setup running)"><SkipForward size={15} strokeWidth={1.75} />Skip session</button>
           </div>
+          {blocked === 'rookie' && <p className="ses-note" role="alert">A rookie outing can't be put off any longer: put a rookie in the highlighted car to start FP1.</p>}
+          {blocked === 'absence' && <p className="ses-note" role="alert">Nominate a replacement for your absent driver first.</p>}
         </Panel>
       </div>
     </div>

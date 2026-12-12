@@ -155,3 +155,19 @@ test('the market changes over a season and the academy saves as plain data', () 
   assert.equal(copy.market.length, ac.market.length);
   assert.ok(knownDriver(state, ac.market[0].name));
 });
+
+test('scouts can be sent to one country and only bring back drivers from there', () => {
+  const ac = fresh();
+  allocateFunds(state, 10);
+  const scout = ac.scoutStaff[0];
+  assert.equal(assignScoutTask(state, scout.id, { type: 'discover', area: 'europe', country: 'JP' }).ok, false, 'Japan is not in Europe');
+  assert.equal(assignScoutTask(state, scout.id, { type: 'discover', area: 'asiaPacific', country: 'XX' }).ok, false);
+  const before = new Set(ac.market.map((d) => d.name));
+  assert.ok(assignScoutTask(state, scout.id, { type: 'discover', area: 'asiaPacific', country: 'JP' }).ok);
+  runDays(scout.assignment.days + 1);
+  const found = ac.market.filter((d) => !before.has(d.name));
+  assert.ok(found.length >= 1);
+  found.forEach((d) => { assert.equal(d.nationality, 'Japanese'); assert.equal(d.countryCode, 'JP'); });
+  assert.equal(ac.scoutLog[0].kind, 'discover');
+  assert.equal(ac.scoutLog[0].place, 'Japan');
+});

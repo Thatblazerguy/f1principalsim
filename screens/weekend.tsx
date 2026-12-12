@@ -63,8 +63,12 @@ import { getCircuitFacts } from "../utils/driverProfileModel.js";
 import { ensureSetupLab } from "../game/setup/setupLab.js";
 import "../components/weekend/weekend.css";
 import { ensureWeekend } from "../game/weekend/weekendState.js";
-import { beginRace, completeGrandPrix, archiveWeekend } from "../game/weekend/sessionRunner.js";
+import { beginRace, completeGrandPrix, archiveWeekend, ensureContextDrivers } from "../game/weekend/sessionRunner.js";
 import { SessionStage, PreviousWeekend } from "../components/session/SessionStage.tsx";
+import { rollWeekendAvailability, applyWeekendSubstitutes, pendingPlayerAbsence } from "../game/driverAvailability.js";
+import { planAiRookies, fp1Teams } from "../game/rookieFp1.js";
+import { ensureDriverNumbers } from "../game/driverNumbers.js";
+import { EmergencyNomination, WeekendLineupChanges } from "../components/availability/EmergencyNomination.tsx";
 
 function updateBestFinishes(results: any[]) {
   const s = state as any;
@@ -135,14 +139,32 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
   const raceDateLabel = round ? formatSeasonDate(s.season.year || 1, raceDay!) : "";
   const daysUntilRace = round ? getDaysUntilRound(round.round, currentDay) : 0;
   const raceWindowOpen = Boolean(round) && daysUntilRace === 0;
-  const activeDrivers = getActiveDrivers(s.team!);
-  const teams = [
-    // Flagged so the sim applies the player's engineering upgrades to this copy of the team.
-    { ...s.team!, drivers: activeDrivers, isPlayerTeam: true },
-    ...s.aiTeams
-  ];
+  const contractedActive = getActiveDrivers(s.team!);
   ensureFinanceState(s);
   const weekendProgress: any = round ? ensureWeekend(s, round) : null;
+  // Driver availability is rolled once per round as the track opens; an absent
+  // driver's replacement then drives every session of the weekend.
+  const availabilityKey = round ? `${s.season.year || 1}:${round.round}` : '';
+  const availabilityFresh = Boolean(round && raceWindowOpen && !s.driverAvailability?.rolled?.[availabilityKey]);
+  if (round && raceWindowOpen) {
+    const started = Object.values(weekendProgress?.sessions || {}).some((r: any) => r?.status);
+    rollWeekendAvailability(s, round.round, { sessionsStarted: started });
+  }
+  const teams = round ? applyWeekendSubstitutes(s, round.round, [
+    // Flagged so the sim applies the player's engineering upgrades to this copy of the team.
+    { ...s.team!, drivers: contractedActive, isPlayerTeam: true },
+    ...s.aiTeams
+  ]) : [{ ...s.team!, drivers: contractedActive, isPlayerTeam: true }, ...s.aiTeams];
+  // The cars as they'll race this weekend (a stand-in replaces an absent driver)
+  const activeDrivers = teams[0].drivers;
+  const pendingAbsence = round ? pendingPlayerAbsence(s, round.round) : null;
+  if (round && raceWindowOpen) {
+    // AI teams plan their rookie FP1 outings; everyone in a car gets a race number
+    if (!weekendProgress?.sessions?.FP1?.status) planAiRookies(s, round.round, teams);
+    const fp1 = fp1Teams(s, round.round, teams);
+    const extra = [...teams, ...fp1].flatMap((t: any) => (t.drivers || []).map((d: any) => ({ driver: d, team: t.name, isPlayer: t.isPlayerTeam || t.name === s.team?.name })));
+    ensureDriverNumbers(s, { extra, autoPlayer: true });
+  }
   // Context for the session runner (game/weekend/sessionRunner.js)
   const weekendCtx = round && weekendProgress ? { round, teams, wp: weekendProgress } : null;
 
@@ -243,6 +265,10 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
     }
   };
 
+  // A freshly rolled weekend (absences, AI rookie plans, numbers) is saved at once,
+  // so reloading can't roll it again.
+  useEffect(() => { if (availabilityFresh) syncGame(); }, [availabilityFresh]);
+
   useEffect(() => {
     if (weekendProgress && weekendProgress.round === s.season.round && weekendProgress.raceComplete) {
       console.log("REPAIRING CORRUPTED STATE: Race is complete but round was not incremented.");
@@ -277,6 +303,10 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
    * run there (components/session); `null` opens the next one to run.
    */
   const openSession = (id: string | null = null) => {
+    if (pendingAbsence) {
+      setStatusMessage(`${pendingAbsence.driver} can't race this weekend. Nominate a replacement before the first session.`);
+      return;
+    }
     if (!raceWindowOpen) {
       setStatusMessage(`Race weekend opens on ${raceDateLabel}. Simulate ${daysUntilRace} more day${daysUntilRace === 1 ? "" : "s"} first.`);
       return;
@@ -554,6 +584,19 @@ export const WeekendPage = ({ root, initialFlashMessage }: { root: HTMLElement, 
         onOpenSession={openSession} activeSessionId={activeView === 'session' ? shownSession?.id ?? null : null}
         statusMessage={statusMessage}
       />
+
+      {raceWindowOpen && <WeekendLineupChanges appState={s} round={round.round} teams={teams} />}
+      {pendingAbsence && (
+        <EmergencyNomination
+          appState={s} event={pendingAbsence} round={round}
+          onNominated={async (name: string) => {
+            if (weekendCtx) ensureContextDrivers(s, { ...weekendCtx, teams: applyWeekendSubstitutes(s, round.round, [{ ...s.team!, drivers: contractedActive, isPlayerTeam: true }, ...s.aiTeams]) });
+            setStatusMessage(`${name} will race in place of ${pendingAbsence.driver} at the ${round.name}. ${pendingAbsence.driver} returns once available.`);
+            setWeekendTick((n) => n + 1);
+            await syncGame();
+          }}
+        />
+      )}
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div

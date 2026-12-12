@@ -111,3 +111,22 @@ test('rival development is reported only from real spec changes', () => {
   assert.ok(item);
   assert.match(item.detail, /aero \+0\.6/);
 });
+
+test('a scout report is an important feed item, so a multi-day run pauses on it', async () => {
+  const { ensureAcademy, assignScoutTask, allocateFunds } = await import('../game/academyEngine.js');
+  fresh();
+  const ac = ensureAcademy(state);
+  allocateFunds(state, 10);
+  const scout = ac.scoutStaff[0];
+  scout.assignment = null;
+  assert.ok(assignScoutTask(state, scout.id, { type: 'discover', area: 'americas', country: 'BR' }).ok);
+  const due = getCalendarEvents(state, state.season.currentDay, state.season.currentDay + 60);
+  assert.ok(Object.values(due).flat().some((e) => e.type === 'scouting'), 'the due day is on the calendar');
+  scout.assignment.progress = scout.assignment.days - 1; // report is filed on the next tick
+  const res = simulateSeasonDay(state);
+  assert.ok(res.advanced);
+  const hit = res.items.find((i) => i.type === 'scouting');
+  assert.ok(hit && hit.important, 'scouting report flagged important');
+  assert.match(hit.title, /found in Brazil/);
+  assert.equal(res.important, true);
+});

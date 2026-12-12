@@ -1,0 +1,122 @@
+/* Weekend driver availability (av-): emergency nomination, lineup changes, rookie FP1. */
+.av-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(4, 4, 5, 0.62); backdrop-filter: blur(6px); }
+.av-dialog { --l1: rgba(var(--ink), 0.08); --l2: rgba(var(--ink), 0.16); width: min(720px, 100%); max-height: calc(100vh - 40px); overflow: auto; border-radius: 18px;
+  background: var(--hub-surf); border: 1px solid var(--l2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); color: var(--hub-t1); font-family: 'Formula1-Regular', sans-serif; }
+.av-dialog button { font: inherit; color: inherit; }
+.av-dialog :is(button):focus-visible { outline: 2px solid rgba(var(--ink), 0.6); outline-offset: 2px; }
+.av-hero { position: relative; display: grid; grid-template-columns: 84px 1fr; gap: 18px; align-items: center; padding: 22px 24px; border-bottom: 1px solid var(--l1);
+  background: linear-gradient(120deg, rgba(225, 6, 0, 0.14), transparent 55%); }
+.av-hero-img { position: relative; width: 84px; height: 84px; }
+.av-hero-img img { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; filter: grayscale(1) brightness(0.8); border: 1px solid var(--l2); }
+.av-hero-img span { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); white-space: nowrap; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase;
+  padding: 3px 7px; border-radius: 999px; background: var(--hub-neg); color: #fff; font-family: 'Formula1-Bold', sans-serif; }
+.av-kicker { margin: 0 0 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--hub-red-ink); font-family: 'Formula1-Bold', sans-serif; }
+.av-title { margin: 0; font-family: 'Formula1-Wide', sans-serif; font-weight: 400; font-size: clamp(18px, 2.2vw, 24px); line-height: 1.1; }
+.av-msg { margin: 8px 0 0; font-size: 13px; color: var(--hub-t2); line-height: 1.5; }
+.av-body { padding: 18px 24px 8px; display: flex; flex-direction: column; gap: 14px; }
+.av-group { margin: 0 0 6px; font-size: 11px; color: var(--hub-t3); }
+.av-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.av-opt { width: 100%; display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--l1); background: var(--hub-raise); transition: border-color 160ms, background 160ms, transform 160ms; }
+.av-opt:hover { border-color: var(--l2); }
+.av-opt:active { transform: scale(0.985); }
+.av-opt[aria-checked="true"] { border-color: rgba(225, 6, 0, 0.6); background: rgba(225, 6, 0, 0.08); }
+.av-opt img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--hub-well); }
+.av-opt b { display: block; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-opt em { font-style: normal; font-size: 11px; color: var(--hub-t3); }
+.av-ovr { font-family: 'Formula1-Bold', sans-serif; font-size: 16px; font-variant-numeric: tabular-nums; }
+.av-foot { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 24px; border-top: 1px solid var(--l1); background: var(--hub-surf); flex-wrap: wrap; }
+.av-foot p { margin: 0; font-size: 12px; color: var(--hub-t2); max-width: 46ch; }
+.av-err { color: var(--hub-neg); font-size: 12px; margin: 0; }
+
+/* Weekend lineup changes strip */
+.av-strip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(var(--ink), 0.08); background: var(--hub-surf); font-size: 12px; color: var(--hub-t2); }
+.av-strip > strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: var(--hub-t1); display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; }
+.av-chip { --tc: #85858b; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; background: var(--hub-raise); border: 1px solid rgba(var(--ink), 0.08); white-space: nowrap; }
+.av-chip::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--tc); }
+.av-chip b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: var(--hub-t1); }
+.av-chip i { font-style: normal; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hub-t3); }
+.av-chip.is-mine { border-color: rgba(225, 6, 0, 0.4); }
+
+/* Rookie FP1 panel (practice plan) */
+.av-rookie { margin: 0 0 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(var(--ink), 0.08); background: var(--hub-surf); display: grid; gap: 12px; }
+.av-rookie.is-due { border-color: rgba(217, 164, 58, 0.45); }
+.av-rookie-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.av-rookie-head h3 { margin: 0; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; }
+.av-rookie-head p { margin: 0; font-size: 12px; color: var(--hub-t3); }
+.av-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.av-seat { padding: 10px 12px; border-radius: 12px; background: var(--hub-raise); border: 1px solid rgba(var(--ink), 0.08); display: grid; gap: 8px; }
+.av-seat.is-forced { border-color: rgba(217, 164, 58, 0.6); box-shadow: inset 0 0 0 1px rgba(217, 164, 58, 0.25); }
+.av-seat-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.av-seat-top b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-dots { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--hub-t3); }
+.av-dots i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(var(--ink), 0.35); }
+.av-dots i.is-done { background: var(--hub-pos); border-color: var(--hub-pos); }
+.av-select { height: 32px; width: 100%; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(var(--ink), 0.12); background: var(--hub-well); color: var(--hub-t1); font: inherit; font-size: 12px; }
+.av-select.is-set { border-color: rgba(76, 195, 138, 0.5); }
+.av-due { font-size: 11px; color: var(--hub-warn); margin: 0; }
+.av-rookie-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.av-src-legend { display: inline-flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px; color: var(--hub-t2); }
+.av-src-legend span { color: var(--hub-t3); }
+.av-mini-btn { height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(var(--ink), 0.16); background: var(--hub-raise); color: var(--hub-t1); font: inherit; font-size: 11px; font-family: 'Formula1-Bold', sans-serif; cursor: pointer; transition: border-color 160ms, transform 160ms; }
+.av-mini-btn:hover { border-color: rgba(var(--ink), 0.32); }
+.av-mini-btn:active { transform: scale(0.97); }
+.av-current { width: 100%; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center; padding: 6px 10px 6px 6px; border-radius: 10px; border: 1px solid rgba(var(--ink), 0.12); background: var(--hub-well); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color 160ms; }
+.av-current:hover { border-color: rgba(var(--ink), 0.26); }
+.av-current.is-rookie { border-color: rgba(76, 195, 138, 0.5); background: rgba(76, 195, 138, 0.06); }
+.av-current img, .av-pick-row img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--hub-raise); }
+.av-current b, .av-pick-row b { display: block; font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-current em, .av-pick-row em { display: flex; align-items: center; gap: 5px; font-style: normal; font-size: 11px; color: var(--hub-t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-change { font-size: 11px; color: var(--hub-t2); }
+.av-pick { display: grid; gap: 10px; max-height: 320px; overflow-y: auto; padding: 2px 2px 4px; overscroll-behavior: contain; }
+.av-pick-group { display: grid; gap: 4px; }
+.av-pick-h { margin: 2px 0 2px; display: flex; justify-content: space-between; gap: 8px; font-family: 'Formula1-Bold', sans-serif; font-size: 11px; color: var(--hub-t2); }
+.av-pick-h span { font-family: inherit; font-size: 10px; color: var(--hub-t3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-pick-row { width: 100%; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center; padding: 5px 10px 5px 5px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 140ms, border-color 140ms; }
+.av-pick-row:hover:not(:disabled) { background: rgba(var(--ink), 0.05); }
+.av-pick-row[aria-checked="true"] { border-color: rgba(76, 195, 138, 0.5); background: rgba(76, 195, 138, 0.07); }
+.av-pick-row:disabled { opacity: 0.45; cursor: not-allowed; }
+.av-pick-row strong { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 12px; color: var(--hub-t2); display: inline-flex; }
+.av-pick-row[aria-checked="true"] strong { color: var(--hub-pos); }
+.av-pick-empty { margin: 0; padding: 4px 6px; font-size: 11px; color: var(--hub-t3); }
+.av-team-dot { display: inline-block; width: 3px; height: 10px; border-radius: 2px; flex: none; }
+@media (max-width: 640px) { .av-seats { grid-template-columns: 1fr; } .av-hero { grid-template-columns: 1fr; } }
+
+/* My Team: rookie FP1 programme (rk-) */
+.rk-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.rk-sum { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+.rk-ring { position: relative; width: 96px; height: 96px; }
+.rk-ring svg { transform: rotate(-90deg); }
+.rk-ring b { position: absolute; inset: 0; display: grid; place-items: center; font-family: 'Formula1-Wide', sans-serif; font-size: 22px; }
+.rk-ring b small { display: block; font-family: 'Formula1-Regular', sans-serif; font-size: 10px; color: var(--t3); margin-top: -18px; }
+.rk-status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11px; font-family: 'Formula1-Bold', sans-serif; }
+.rk-status.is-ok { color: var(--hub-pos); background: rgba(76, 195, 138, 0.1); }
+.rk-status.is-due { color: var(--hub-warn); background: rgba(217, 164, 58, 0.12); }
+.rk-status.is-late { color: var(--hub-neg); background: rgba(229, 72, 77, 0.12); }
+.rk-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.rk-seat { padding: 12px; border-radius: 12px; background: var(--hub-raise); border: 1px solid var(--l1); display: grid; gap: 10px; }
+.rk-seat.is-owed { border-color: rgba(217, 164, 58, 0.45); }
+.rk-seat header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rk-seat header b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 13px; }
+.rk-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rk-slot { padding: 8px 10px; border-radius: 9px; border: 1px dashed rgba(var(--ink), 0.2); font-size: 11px; color: var(--t3); min-height: 44px; display: flex; flex-direction: column; justify-content: center; }
+.rk-slot.is-done { border-style: solid; border-color: rgba(76, 195, 138, 0.35); background: rgba(76, 195, 138, 0.06); color: var(--t2); }
+.rk-slot b { color: var(--t1); font-family: 'Formula1-Bold', sans-serif; font-weight: 400; font-size: 12px; }
+.rk-slot.is-planned { border-color: rgba(var(--ink), 0.35); color: var(--t2); }
+.rk-plan { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.rk-plan li { display: grid; grid-template-columns: 116px repeat(2, minmax(0, 1fr)); gap: 8px; align-items: center; font-size: 12px; }
+.rk-plan li > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rk-plan li > span em { font-style: normal; color: var(--t3); font-size: 10px; margin-left: 4px; }
+.rk-plan li.is-head { color: var(--t3); font-size: 11px; }
+.rk-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rk-table td { padding: 6px 0; border-bottom: 1px solid var(--l1); }
+.rk-table td:last-child { text-align: right; width: 44px; font-family: 'Formula1-Bold', sans-serif; font-variant-numeric: tabular-nums; }
+.rk-bar { display: flex; gap: 3px; }
+.rk-bar i { flex: 1; height: 6px; border-radius: 3px; background: rgba(var(--ink), 0.1); }
+.rk-bar i.is-done { background: var(--hub-pos); }
+.rk-log { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 12px; color: var(--t2); }
+.rk-log li { display: flex; justify-content: space-between; gap: 10px; }
+.rk-log b { font-family: 'Formula1-Bold', sans-serif; font-weight: 400; color: var(--t1); }
+.mt-tabs .rk-badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--hub-warn); color: #111; font-size: 10px; display: inline-grid; place-items: center; font-family: 'Formula1-Bold', sans-serif; }
+@media (max-width: 960px) { .rk-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .rk-seats { grid-template-columns: 1fr; } .rk-plan li { grid-template-columns: 1fr; } }

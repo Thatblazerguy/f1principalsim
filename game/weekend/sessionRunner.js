@@ -20,13 +20,15 @@ import { QuickRaceSim } from "../raceSimulator.js";
 import { updateStandings } from "../standings.js";
 import { recordSprintHistory } from "../raceHistory.js";
 import { gainTeamCarXP } from "../../utils/teamState.js";
-import { refreshPlayerSetupInContext } from "../../utils/weekendForm.js";
+import { refreshPlayerSetupInContext, generateWeekendContext } from "../../utils/weekendForm.js";
+import { pendingPlayerAbsence, withDrivers } from "../driverAvailability.js";
+import { playerFp1Check, recordFp1Appearances } from "../rookieFp1.js";
 import { lockWeekendSetup, runPracticeTest, getRunsRemaining, ensureWeekendSetup } from "../setup/setupLab.js";
 import { applyGridPenalties } from "../../utils/engineeringSystem.js";
 import { refreshRaceWeekendAfterQualifying, getWeekendWeather } from "../../utils/raceObjectives.js";
 import { getCircuitIntel } from "../../utils/weekendModel.js";
 import { REGULATIONS, knockoutPlan, practiceXpFor, sprintLapsFor, pointsFor } from "./regulations.js";
-import { startSession, completeSession, updateSession, sessionRecord, isParcFerme, formatOf } from "./weekendState.js";
+import { startSession, completeSession, updateSession, sessionRecord, isParcFerme, formatOf, skipSession } from "./weekendState.js";
 import { simulatePracticeSession, compactPractice } from "./practiceSession.js";
 import { planStage, runStage, compactStage, assembleGrid, qualiConfig, initialTyreSets } from "./qualifyingSession.js";
 
@@ -57,6 +59,35 @@ export function decideWeekendWeather(s, ctx) {
   return isWet;
 }
 
+/**
+ * Sessions wait while the player still has to nominate a replacement for an
+ * absent driver (game/driverAvailability.js), and FP1 waits for a rookie when
+ * the rookie requirement can't be put off any longer (game/rookieFp1.js).
+ */
+export function lineupBlock(s, ctx, sessionId) {
+  const roundNo = ctx.round?.round;
+  if (roundNo != null && pendingPlayerAbsence(s, roundNo)) return "absence";
+  if (sessionId === "FP1" && roundNo != null && !playerFp1Check(s, roundNo).ok) return "rookie";
+  return null;
+}
+
+/**
+ * Stand-ins and FP1 rookies arrive after the weekend's form was rolled: give
+ * every driver in the cars a weekend context entry before a session uses it.
+ */
+export function ensureContextDrivers(s, ctx) {
+  const wc = ctx.wp?.weekendContext;
+  if (!wc || !wc.drivers) return false;
+  const missing = (ctx.teams || []).map((t) => {
+    const list = (t.drivers || []).filter((d) => d?.name && !wc.drivers[d.name]);
+    return list.length ? withDrivers(t, list) : null;
+  }).filter(Boolean);
+  if (!missing.length) return false;
+  const extra = generateWeekendContext(missing, ctx.round, s.raceHistory || [], s);
+  Object.assign(wc.drivers, extra.drivers || {});
+  return true;
+}
+
 /** Freeze the setup when the format's parc fermé session starts. */
 function maybeParcFerme(s, ctx) {
   if (isParcFerme(ctx.wp)) {
@@ -75,7 +106,9 @@ export function beginPractice(s, ctx, sessionId, programmes = {}) {
   const { wp, round, teams } = ctx;
   const existing = sessionRecord(wp, sessionId);
   if (existing?.status === "in_progress" && existing.live) return existing.live;
+  if (lineupBlock(s, ctx, sessionId)) return null;
   if (!startSession(wp, sessionId)) return null;
+  ensureContextDrivers(s, ctx);
   const isWet = decideWeekendWeather(s, ctx);
   refreshPlayerSetupInContext(wp.weekendContext, round, s);
   const result = simulatePracticeSession({
@@ -123,6 +156,8 @@ export function finishPractice(s, ctx, sessionId) {
   compact.setupRuns = setupRuns;
   compact.carXp = xp;
   completeSession(wp, sessionId, compact, { live: undefined });
+  // Rookie FP1 outings count once the session is done (ctx.baseTeams: who they stood in for)
+  if (sessionId === "FP1") compact.rookies = recordFp1Appearances(s, round.round, ctx.baseTeams || ctx.teams);
   return compact;
 }
 
@@ -132,7 +167,9 @@ export function beginQualifying(s, ctx, sessionId) {
   const { wp } = ctx;
   const rec = sessionRecord(wp, sessionId);
   if (rec?.status === "in_progress") return rec;
+  if (lineupBlock(s, ctx, sessionId)) return null;
   if (!startSession(wp, sessionId)) return null;
+  ensureContextDrivers(s, ctx);
   decideWeekendWeather(s, ctx);
   maybeParcFerme(s, ctx);
   // Every car's sets are tracked through the session, so AI teams have to manage tyres too
@@ -282,7 +319,9 @@ export function beginRace(s, ctx, sessionId, { objective = "points", mode = "qui
   const { wp } = ctx;
   const rec = sessionRecord(wp, sessionId);
   if (rec?.status === "in_progress") return rec;
+  if (lineupBlock(s, ctx, sessionId)) return null;
   if (!startSession(wp, sessionId)) return null;
+  ensureContextDrivers(s, ctx);
   decideWeekendWeather(s, ctx);
   updateSession(wp, sessionId, {
     seed: raceSeedFor(wp, sessionId), objective, commands: [], lap: 0, mode,
@@ -377,6 +416,17 @@ export function completeGrandPrix(s, ctx, finishers, replayData) {
   result.standingsAfter = JSON.parse(JSON.stringify(s.standings));
   completeSession(wp, "RACE", result, { commands: undefined, standingsBefore: undefined });
   return result;
+}
+
+/**
+ * Skip a practice session. A skipped FP1 still happened for the other teams,
+ * so their rookie outings count.
+ */
+export function skipPractice(s, ctx, sessionId) {
+  if (sessionId === "FP1" && lineupBlock(s, ctx, sessionId)) return false;
+  const ok = skipSession(ctx.wp, sessionId);
+  if (ok && sessionId === "FP1") recordFp1Appearances(s, ctx.round.round, ctx.baseTeams || ctx.teams, { onlyAi: true });
+  return ok;
 }
 
 /** Snapshot of a finished weekend kept for review after the round moves on. */

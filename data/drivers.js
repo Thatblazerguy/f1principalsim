@@ -350,9 +350,14 @@ export function getDriverHeadshotUrl(nameOrDriver) {
   return local || localDriver?.headshotUrl || profile?.headshot_url || (known ? F1_MEDIA_HEADSHOT(known) : buildHelmetAvatar());
 }
 
-export function getDriverNumber(nameOrDriver) {
+/**
+ * The number a driver carried before the career's own number registry
+ * (game/driverNumbers.js) existed: OpenF1 profile, local data or the static
+ * table. Used to seed the registry; null when none is known.
+ */
+export function getSourceDriverNumber(nameOrDriver) {
   const name = typeof nameOrDriver === "string" ? nameOrDriver : nameOrDriver?.name;
-  if (!name) return "--";
+  if (!name) return null;
 
   const canonical = resolveCanonicalDriverKey(name);
   const localDriver = typeof nameOrDriver === "object"
@@ -361,6 +366,22 @@ export function getDriverNumber(nameOrDriver) {
   const profile = driverProfileByName.get(canonical);
 
   const number = localDriver?.permanentNumber ?? profile?.driver_number ?? STATIC_DRIVER_NUMBERS[name];
+  return Number.isFinite(number) ? number : null;
+}
+
+// The career's number registry registers itself here, so every screen that
+// shows a car number shows the one the driver actually races with.
+let raceNumberResolver = null;
+export function setDriverNumberResolver(fn) {
+  raceNumberResolver = typeof fn === "function" ? fn : null;
+}
+
+export function getDriverNumber(nameOrDriver) {
+  const name = typeof nameOrDriver === "string" ? nameOrDriver : nameOrDriver?.name;
+  if (!name) return "--";
+  const live = raceNumberResolver ? raceNumberResolver(name) : null;
+  if (Number.isFinite(live)) return String(live);
+  const number = getSourceDriverNumber(nameOrDriver);
   return Number.isFinite(number) ? String(number) : "--";
 }
 

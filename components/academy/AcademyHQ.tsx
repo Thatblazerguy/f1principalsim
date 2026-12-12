@@ -12,8 +12,9 @@ import {
   releaseProspect, renewContract, toggleShortlist, PROGRAMMES, WORKLOADS, programmeEffectiveness, FACILITIES, facilityInfo,
   upgradeFacility, scoutCandidates, hireScout, releaseScout, assignScoutTask, recallScoutTask, SCOUT_REGIONS, ASSIGNMENTS,
   MAX_SCOUTS, knowledgeOf, loanOffers, sendOnLoan, recallLoan, extendLoan, sellLoanee, loanProgress, standingsFor,
-  ATTRIBUTE_LABELS, juniorRoundsPerSeason, superLicence, promotionAdvice, knownDriver,
+  ATTRIBUTE_LABELS, juniorRoundsPerSeason, superLicence, promotionAdvice, knownDriver, discoverTarget, discoverDays,
 } from '../../game/academyEngine.js';
+import { countriesInArea, DEPTH_LABELS, flagOf } from '../../game/scoutCountries.js';
 import { Avatar, Badge, EstBar, Traj, Morale, Confirm, Radar, money, nationalityText, ratingEstimates, EASE } from './parts.tsx';
 import { ProfileDrawer } from './ProfileDrawer.tsx';
 import { DriverCard } from '../cards/DriverCard.tsx';
@@ -26,7 +27,11 @@ type Tab = 'overview' | 'prospects' | 'scouting' | 'development' | 'loans';
 
 export function AcademyHQ({ appState, onPersist, initialFlash = '' }: { appState: any; onPersist: () => Promise<void>; initialFlash?: string }) {
   const ac = ensureAcademy(appState);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(() => {
+    // The season simulator's "Review scouting" button opens straight onto the scouting tab
+    try { const t = sessionStorage.getItem('f1p-academy-tab'); sessionStorage.removeItem('f1p-academy-tab'); if (t === 'scouting') return 'scouting'; } catch { /* storage blocked */ }
+    return 'overview';
+  });
   const [, bump] = useState(0);
   const [flash, setFlash] = useState<{ text: string; tone: string } | null>(initialFlash ? { text: initialFlash, tone: '' } : null);
   const [open, setOpen] = useState<string | null>(null);
@@ -509,12 +514,15 @@ function ScoutCard({ appState, s, done, ask, scoutFor, setScoutFor }: any) {
   const ac = appState.academy;
   const [type, setType] = useState(scoutFor ? 'evaluate' : 'discover');
   const [area, setArea] = useState('europe');
+  const [country, setCountry] = useState('');
+  const dest = discoverTarget(area, country || null);
+  const destCountry = dest?.country;
   const [target, setTarget] = useState(scoutFor || '');
   const targets = marketList(appState).filter((d: any) => !ac.prospects.some((p: any) => p.name === d.name));
   const a = s.assignment;
   const pct = a ? (a.days ? a.progress / a.days : (knowledgeOf(appState, a.target).k) / 70) : 0;
   const submit = () => {
-    const task = type === 'discover' ? { type, area } : { type, target };
+    const task = type === 'discover' ? { type, area, country: country || null } : { type, target };
     if (type === 'evaluate') ask({ title: `Evaluate ${target}?`, confirmLabel: `Start for ${money(ASSIGNMENTS.evaluate.cost)}`, body: <>{s.name} studies {target} for about {Math.round(24 - s.ability * 0.1)} days and files a full report.</>, onConfirm: () => { done(assignScoutTask(appState, s.id, task)); setScoutFor(null); } });
     else { done(assignScoutTask(appState, s.id, task)); setScoutFor(null); }
   };
@@ -525,7 +533,7 @@ function ScoutCard({ appState, s, done, ask, scoutFor, setScoutFor }: any) {
       <div className="ac-attrs">{SCOUT_ATTRS.map(([k, l]) => <div key={k} className="ac-attr"><span>{l}</span><div className="ac-bar"><span style={{ width: `${s[k]}%` }} /></div><b>{s[k]}</b></div>)}</div>
       {a ? (
         <div className="ac-task">
-          <div className="ac-task-head"><span>{a.type === 'discover' ? `Discovering talent: ${SCOUT_REGIONS[a.area]?.label}` : a.type === 'monitor' ? `Monitoring ${a.target}` : `Evaluating ${a.target}`}</span><button type="button" className="ac-link" onClick={() => done(recallScoutTask(appState, s.id))}>Recall</button></div>
+          <div className="ac-task-head"><span>{a.type === 'discover' ? `Discovering talent: ${a.country ? `${flagOf(a.country)} ` : ''}${discoverTarget(a.area, a.country)?.label ?? SCOUT_REGIONS[a.area]?.label}` : a.type === 'monitor' ? `Monitoring ${a.target}` : `Evaluating ${a.target}`}</span><button type="button" className="ac-link" onClick={() => done(recallScoutTask(appState, s.id))}>Recall</button></div>
           <div className="ac-bar"><motion.span className="is-red" initial={false} animate={{ width: `${Math.min(100, pct * 100)}%` }} /></div>
           <span className="ac-muted">{a.days ? `Day ${a.progress} of ${a.days}` : `Knowledge ${Math.round(knowledgeOf(appState, a.target).k)}% (monitoring reaches 70%)`}</span>
         </div>
@@ -533,9 +541,18 @@ function ScoutCard({ appState, s, done, ask, scoutFor, setScoutFor }: any) {
         <div className="ac-assign">
           <label className="ac-field">Assignment<select value={type} onChange={(e) => setType(e.target.value)}>{Object.entries(ASSIGNMENTS).map(([k, v]: any) => <option key={k} value={k}>{v.label}</option>)}</select></label>
           {type === 'discover'
-            ? <label className="ac-field">Region<select value={area} onChange={(e) => setArea(e.target.value)}>{Object.entries(SCOUT_REGIONS).map(([k, v]: any) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+            ? <>
+                <label className="ac-field">Region<select value={area} onChange={(e) => { setArea(e.target.value); setCountry(''); }}>{Object.entries(SCOUT_REGIONS).map(([k, v]: any) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+                <label className="ac-field" style={{ gridColumn: '1 / -1' }}>Country<select value={country} onChange={(e) => setCountry(e.target.value)}>
+                  <option value="">Anywhere in {SCOUT_REGIONS[area].label}</option>
+                  {[3, 2, 1].map((depth) => {
+                    const list = countriesInArea(area).filter((c: any) => c.depth === depth);
+                    return list.length ? <optgroup key={depth} label={DEPTH_LABELS[depth]}>{list.map((c: any) => <option key={c.code} value={c.code}>{flagOf(c.code)} {c.name}</option>)}</optgroup> : null;
+                  })}
+                </select></label>
+              </>
             : <label className="ac-field">Driver<select value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Choose…</option>{targets.map((d: any) => <option key={d.name} value={d.name}>{d.name} · {SERIES[d.series]?.short}</option>)}</select></label>}
-          <p className="ac-note" style={{ gridColumn: '1 / -1' }}>{ASSIGNMENTS[type].summary}. {type === 'discover' ? `Travel ${money(SCOUT_REGIONS[area].dayCost * 30)} a month.` : type === 'monitor' ? `${money(ASSIGNMENTS.monitor.dayCost * 30)} a month.` : `${money(ASSIGNMENTS.evaluate.cost)} up front.`}</p>
+          <p className="ac-note" style={{ gridColumn: '1 / -1' }}>{ASSIGNMENTS[type].summary}. {type === 'discover' ? `About ${discoverDays(s, country || null)} days. Travel ${money((dest?.dayCost ?? 0) * 30)} a month.${destCountry ? ` ${DEPTH_LABELS[destCountry.depth]}: every find is ${destCountry.demonym}${destCountry.depth === 3 ? ', with more and better drivers to choose from' : destCountry.depth === 1 ? ', but the search is slower and may turn up fewer drivers' : ''}.` : ''}` : type === 'monitor' ? `${money(ASSIGNMENTS.monitor.dayCost * 30)} a month.` : `${money(ASSIGNMENTS.evaluate.cost)} up front.`}</p>
           <button type="button" className="ac-btn is-sm" disabled={type !== 'discover' && !target} onClick={submit}><Telescope size={13} strokeWidth={1.5} />Send {s.name.split(' ')[0]}</button>
         </div>
       )}

@@ -54,7 +54,7 @@ function TeamList({ teams, started, selected, onSelect }: { teams: TeamView[]; s
         </div>
       </header>
       <div className="tp-cols" aria-hidden>
-        <span>#</span><span>Team</span>{started && <span>Form</span>}<span className="r">{started ? 'Pts' : 'OVR'}</span><span className="r">{started ? 'vs you' : ''}</span>
+        <span>#</span><span>Team</span>{started && <span className="tp-col-form">Form</span>}<span className="r">{started ? 'Pts' : 'OVR'}</span><span className="r">{started ? 'vs you' : ''}</span>
       </div>
       <ol className="tp-rows">
         {rows.map((t, i) => (
@@ -225,20 +225,24 @@ export function TeamsPaddock({ appState, teams, started, selected, onSelect }: P
   const player = teams.find((t) => t.isPlayer) || null;
   const current = teams.find((t) => t.name === selected) || player || teams[0];
   const scoutRef = React.useRef<HTMLDivElement>(null);
-  // Stacked layout: the report sits below the list, so bring it into view on pick.
   const pick = (name: string) => {
     onSelect(name);
-    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1180px)').matches) {
+    const el = scoutRef.current;
+    const list = el?.previousElementSibling as HTMLElement | null;
+    // Stacked when the report starts below the list (depends on available width, not the window).
+    if (el && list && el.offsetTop > list.offsetTop + 8) {
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      requestAnimationFrame(() => scoutRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }));
+      requestAnimationFrame(() => el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }));
     }
   };
   return (
+    <div className="tp-wrap">
     <div className="tp-root">
       <TeamList teams={teams} started={started} selected={current?.name} onSelect={pick} />
       <div ref={scoutRef} style={{ scrollMarginTop: 84, minWidth: 0 }}>
       {current && <ScoutPanel key={current.name} appState={appState} t={current} all={teams} started={started} player={player} />}
       </div>
+    </div>
     </div>
   );
 }

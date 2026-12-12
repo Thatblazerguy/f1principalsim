@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, RotateCcw, Rotate3d, Palette, Car, Shirt, LayoutGrid, Landmark, Flag, X, ArrowRight } from 'lucide-react';
+import { Check, RotateCcw, Rotate3d, Palette, Car, Shirt, LayoutGrid, Landmark, Flag, X, ArrowRight, GraduationCap } from 'lucide-react';
 import { btn, btnClass } from '../HubLayout.tsx';
 import { usePrefersReducedMotion } from '../driverToolsMotion.ts';
 import { getDriverNumber } from '../../data/drivers.js';
@@ -18,6 +18,7 @@ import { ensureFinanceState } from '../../utils/financeSystem.js';
 import { TeamCrest, PaletteBar, SponsorMark, carNamesFor, kitNamesFor, envNamesFor, LogoInkProvider } from './identityParts.tsx';
 import { RaceSuit, Polo, TeeBack, Jacket, PrincipalAttire, Helmet, Cap, GarageWall, Transporter } from './KitFigures.tsx';
 import { VIEWS, type CamView } from '../commercial/studioViews.ts';
+import { RookieTracker, rookieOutstanding } from './RookieTracker.tsx';
 import './myteam.css';
 
 const LiveryStudio = lazy(() => import('../commercial/LiveryStudio.tsx'));
@@ -26,7 +27,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const money = (v: number, dp = 1) => `$${(v ?? 0).toFixed(dp)}M`;
 const clone = (o: any) => JSON.parse(JSON.stringify(o));
 
-type Tab = 'overview' | 'identity' | 'livery' | 'kit' | 'placements' | 'commercial';
+type Tab = 'overview' | 'identity' | 'livery' | 'kit' | 'placements' | 'commercial' | 'rookies';
 const TABS: { id: Tab; label: string; icon: any }[] = [
   { id: 'overview', label: 'Overview', icon: Flag },
   { id: 'identity', label: 'Identity', icon: Palette },
@@ -34,6 +35,7 @@ const TABS: { id: Tab; label: string; icon: any }[] = [
   { id: 'kit', label: 'Team Kit', icon: Shirt },
   { id: 'placements', label: 'Sponsor Placements', icon: LayoutGrid },
   { id: 'commercial', label: 'Commercial', icon: Landmark },
+  { id: 'rookies', label: 'Rookie FP1', icon: GraduationCap },
 ];
 
 /** Branding as edited (draft) applied to a shallow team copy, so previews never touch the save. */
@@ -484,6 +486,8 @@ export function MyTeamHQ({ appState, onPersist, onOpenSponsors, initialTab = 'ov
   const [, bump] = useState(0);
   const [note, setNote] = useState('');
   const editable = tab === 'identity' || tab === 'livery';
+  // Rookie FP1 outings still owed this season: flagged on the tab
+  const owed = rookieOutstanding(appState);
   const dirty = JSON.stringify({ ...draft, placements: null, history: null, logoColors: null }) !== JSON.stringify({ ...saved, placements: null, history: null, logoColors: null });
 
   const save = async () => {
@@ -512,7 +516,7 @@ export function MyTeamHQ({ appState, onPersist, onOpenSponsors, initialTab = 'ov
             return (
               <button key={t.id} type="button" role="tab" aria-selected={on} className={on ? 'is-on' : ''} onClick={() => setTab(t.id)}>
                 {on && <motion.span layoutId="mt-tab" className="mt-tab-ind" transition={{ duration: reduced ? 0 : 0.25, ease: EASE }} />}
-                <span className="mt-tab-in"><Icon size={14} strokeWidth={1.5} />{t.label}</span>
+                <span className="mt-tab-in"><Icon size={14} strokeWidth={1.5} />{t.label}{t.id === 'rookies' && owed > 0 && <span className="rk-badge" aria-label={`${owed} outstanding`}>{owed}</span>}</span>
               </button>
             );
           })}
@@ -527,6 +531,7 @@ export function MyTeamHQ({ appState, onPersist, onOpenSponsors, initialTab = 'ov
           {tab === 'kit' && <LogoInkProvider branding={draft}><Kit team={team} draft={draft} /></LogoInkProvider>}
           {tab === 'placements' && <Placements team={team} draft={draft} onChanged={placementsChanged} />}
           {tab === 'commercial' && <Commercial appState={appState} team={team} onOpenSponsors={onOpenSponsors} />}
+          {tab === 'rookies' && <RookieTracker appState={appState} onPersist={onPersist} />}
         </motion.div>
       </AnimatePresence>
       <AnimatePresence>

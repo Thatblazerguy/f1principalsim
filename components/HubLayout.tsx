@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Flag, Wrench, Users, Activity,
   Bell, FastForward, FolderOpen, ShoppingCart, Star,
   Trophy, CalendarDays, DollarSign, GraduationCap, History,
-  Menu, MoreHorizontal, X, Shield, Sun, Moon, Building2, ChevronRight, Radio
+  Menu, MoreHorizontal, X, Shield, Sun, Moon, Building2, ChevronRight, Radio, Hash
 } from 'lucide-react';
 import { resolveNextAction } from '../game/weekend/nextAction.js';
 import { WEEKEND_STATE_EVENT, requestWeekendSession, type WeekendViewState } from './weekend/weekendBridge.ts';
@@ -257,6 +257,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
     { id: 'myteam',       icon: <Building2 size={16} strokeWidth={1.5}/>,          label: 'My Team',         group: 'Team' },
     { id: 'engineering',  icon: <Wrench size={16} strokeWidth={1.5}/>,          label: 'Engineering',     group: 'Team' },
     { id: 'drivers',      icon: <Users size={16} strokeWidth={1.5}/>,           label: 'Drivers',  group: 'Team' },
+    { id: 'numbers',      icon: <Hash size={16} strokeWidth={1.5}/>,            label: 'Race numbers', group: 'Team' },
     { id: 'academy',      icon: <GraduationCap size={16} strokeWidth={1.5}/>,   label: 'Academy',   group: 'Team' },
     { id: 'market',       icon: <ShoppingCart size={16} strokeWidth={1.5}/>,    label: 'Driver market',   group: 'Team' },
     { id: 'sponsors',     icon: <Star size={16} strokeWidth={1.5}/>,            label: 'Sponsors', group: 'Team' },
@@ -297,6 +298,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
     const { renderFinance }    = await import('../screens/finance.tsx');
     const { renderEngineering }= await import('../screens/engineering.tsx');
     const { renderHistory }    = await import('../screens/history.tsx');
+    const { renderDriverNumbers } = await import('../screens/driverNumbers.tsx');
 
     const isSeasonOver = state.season.round > totalRounds ||
       (state.weekendProgress?.raceComplete && state.season.round === totalRounds);
@@ -315,6 +317,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
       standings:   () => navigate(renderLeaderboard),
       calendar:    () => navigate(renderCalendar),
       history:     () => navigate(renderHistory),
+      numbers:     () => navigate(renderDriverNumbers),
     };
     map[id]?.();
     setIsDrawerOpen(false); // Close drawer on navigation
@@ -327,6 +330,11 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
     else await renderScreen(activeScreen);
   };
   const enterWeekend = () => { void renderScreen('weekend'); };
+  const openScouting = () => {
+    setSim({ open: false, auto: null });
+    try { sessionStorage.setItem('f1p-academy-tab', 'scouting'); } catch { /* storage blocked */ }
+    void renderScreen('academy');
+  };
 
   // ── Next action: the bottom bar's one primary button ──
   // game/weekend/nextAction.js reads the save; the weekend screen reports
@@ -643,7 +651,7 @@ export function HubLayout({ activeScreen, appRoot, children, onSimulate }: HubLa
       <CommandPalette activeScreen={activeScreen} appRoot={appRoot} navItems={navItems.filter(Boolean) as any}
         onNav={handleNav} onSkipToRaceDay={handleSimulate} onSimulate={onSimulate} onOpenSaves={openSaves} />
 
-      <SeasonSimulator open={sim.open} autoStart={sim.auto} onClose={closeSim} onEnterWeekend={enterWeekend} />
+      <SeasonSimulator open={sim.open} autoStart={sim.auto} onClose={closeSim} onEnterWeekend={enterWeekend} onOpenScouting={openScouting} />
       {/* Driver of the Month pop-up: whatever is pending in the save, and new awards as days pass */}
       {state.team && <AwardAnnouncementHost appState={state} onDismissed={() => { syncGame(); }} />}
     </div>

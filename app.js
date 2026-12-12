@@ -12,6 +12,7 @@ import { initDesktop } from "./lib/desktop.js";
 import { openSlot, takePendingSlot } from "./lib/saveSlots.js";
 import { ensureSponsorship } from "./game/sponsorship/registry.js";
 import { ensureAllBranding, applyTeamBranding } from "./utils/teamBranding.js";
+import { ensureDriverNumbers } from "./game/driverNumbers.js";
 
 function setupDemoState() {
   resetAiTeams();
@@ -30,6 +31,7 @@ function setupDemoState() {
   state.isDemo = true;
   ensureFinanceState(state);
   ensureEngineeringState(state);
+  ensureDriverNumbers(state);
   ensureSponsorship(state);
   ensureAllBranding(state);
   applyTeamBranding(state.team);
@@ -51,6 +53,7 @@ const DEMO_SCREENS = {
   myteam:      async (root) => (await import("./screens/myTeam.tsx")).renderMyTeam(root),
   sponsors:    async (root) => (await import("./screens/sponsors.tsx")).renderSponsors(root),
   setup:       async (root) => (await import("./screens/setup.tsx")).renderSetup(root),
+  numbers:     async (root) => (await import("./screens/driverNumbers.tsx")).renderDriverNumbers(root),
 };
 
 async function boot() {

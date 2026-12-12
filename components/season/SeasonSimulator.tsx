@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { X, Pause, Play, Square, FastForward, ChevronRight, CloudRain, Sun, Flag } from 'lucide-react';
+import { X, Pause, Play, Square, FastForward, ChevronRight, CloudRain, Sun, Flag, Telescope } from 'lucide-react';
 import { state } from '../../state.js';
 import { btn, btnClass, iconBtn } from '../HubLayout.tsx';
 import { useDialogFocus } from '../useDialogFocus.ts';
@@ -23,9 +23,11 @@ interface Props {
   autoStart?: AdvanceRequest | null;
   onClose: (changed: boolean) => void;
   onEnterWeekend: () => void;
+  /** Leave the panel for the Academy scouting tab (offered when a scout report pauses the run). */
+  onOpenScouting?: () => void;
 }
 
-type Run = { mode: AdvanceMode; startDay: number; target: number; paused: boolean; reason?: string };
+type Run = { mode: AdvanceMode; startDay: number; target: number; paused: boolean; reason?: string; reasonType?: string };
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const PACE_MS = { watch: 520, fast: 150 } as const;
@@ -44,7 +46,7 @@ const QUICK: { label: string; req: AdvanceRequest }[] = [
   { label: 'Next event', req: { mode: 'event' } },
 ];
 
-export function SeasonSimulator({ open, autoStart, onClose, onEnterWeekend }: Props) {
+export function SeasonSimulator({ open, autoStart, onClose, onEnterWeekend, onOpenScouting }: Props) {
   const reduce = useReducedMotion();
   const panelRef = useRef<HTMLDivElement>(null);
   const [, setTick] = useState(0);
@@ -113,8 +115,9 @@ export function SeasonSimulator({ open, autoStart, onClose, onEnterWeekend }: Pr
       if (res.arrived) { await finish(); setArrival(true); return; }
       if (res.day >= run.target) { await finish(); return; }
       if (res.important) {
-        const why = res.items.find((i: any) => i.important)?.title;
-        setRun({ ...run, paused: true, reason: why });
+        // Scout reports take priority: they are the reason the player most often needs to act
+        const hit = res.items.find((i: any) => i.important && i.type === 'scouting') || res.items.find((i: any) => i.important);
+        setRun({ ...run, paused: true, reason: hit?.title, reasonType: hit?.type });
         await syncGame();
         return;
       }
@@ -131,7 +134,7 @@ export function SeasonSimulator({ open, autoStart, onClose, onEnterWeekend }: Pr
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'BUTTON' || tag === 'INPUT') return;
       e.preventDefault();
-      setRun((r) => (r ? { ...r, paused: !r.paused, reason: undefined } : r));
+      setRun((r) => (r ? { ...r, paused: !r.paused, reason: undefined, reasonType: undefined } : r));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -220,12 +223,18 @@ export function SeasonSimulator({ open, autoStart, onClose, onEnterWeekend }: Pr
                     </div>
                     <div className="ssim-run-actions">
                       <button className={btnClass(run.paused ? 'primary' : 'secondary')} style={btn(run.paused ? 'primary' : 'secondary', 'md')}
-                        onClick={() => setRun({ ...run, paused: !run.paused, reason: undefined })}>
+                        onClick={() => setRun({ ...run, paused: !run.paused, reason: undefined, reasonType: undefined })}>
                         {run.paused ? <><Play size={14} strokeWidth={1.75} /> Resume</> : <><Pause size={14} strokeWidth={1.75} /> Pause</>}
                       </button>
                       <button className={btnClass('ghost')} style={btn('ghost', 'md')} onClick={() => void finish().then(rerender)}>
                         <Square size={12} strokeWidth={1.75} /> Stop here
                       </button>
+                      {run.paused && run.reasonType === 'scouting' && onOpenScouting && (
+                        <button className={btnClass('secondary')} style={btn('secondary', 'md')}
+                          onClick={async () => { await finish(); setArrival(false); setFresh(new Set()); changed.current = false; onOpenScouting(); }}>
+                          <Telescope size={14} strokeWidth={1.75} /> Review scouting
+                        </button>
+                      )}
                     </div>
                   </div>
                 ) : (

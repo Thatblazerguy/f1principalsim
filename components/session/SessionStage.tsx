@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Lock, History } from 'lucide-react';
 import { syncGame } from '../../lib/supabaseApi.js';
-import { skipSession } from '../../game/weekend/weekendState.js';
 import {
   beginPractice, finishPractice, beginQualifying, runQualiStage, decideQualiRun, confirmQualiStage,
-  beginRace, createRaceSim, saveRaceProgress, finishSprint, raceLapsFor,
+  beginRace, createRaceSim, saveRaceProgress, finishSprint, raceLapsFor, skipPractice, lineupBlock,
 } from '../../game/weekend/sessionRunner.js';
+import { fp1Teams } from '../../game/rookieFp1.js';
 import { sessionDef, sessionsFor, WEEKEND_FORMATS } from '../../game/weekend/regulations.js';
 import { PracticeCenter } from './PracticeCenter.tsx';
 import { QualifyingCenter } from './QualifyingCenter.tsx';
@@ -30,9 +30,14 @@ import { Panel, carCode, fmtLap } from './kit.tsx';
 
 const SAVE_EVERY_MS = 8000;
 
-export function SessionStage({ s, ctx, session, sessions, weather, objectives, defaultObjective, onChanged, onStatus, onShowResults, onStartGrandPrix, onGrandPrixFinish, onPlansSynced, onOpenSetup }: any) {
+export function SessionStage({ s, ctx: weekendCtx, session, sessions, weather, objectives, defaultObjective, onChanged, onStatus, onShowResults, onStartGrandPrix, onGrandPrixFinish, onPlansSynced, onOpenSetup }: any) {
   const [busy, setBusy] = useState(false);
   const [, bump] = useState(0);
+  // FP1 runs with the planned rookies in the cars (game/rookieFp1.js); every
+  // other session uses the weekend's lineup. baseTeams: who the rookies replace.
+  const ctx = session?.id === 'FP1' && weekendCtx?.round
+    ? { ...weekendCtx, teams: fp1Teams(s, weekendCtx.round.round, weekendCtx.teams), baseTeams: weekendCtx.teams }
+    : weekendCtx;
   const simRef = useRef<{ key: string; sim: any } | null>(null);
   const lastSave = useRef(0);
 
@@ -92,8 +97,10 @@ export function SessionStage({ s, ctx, session, sessions, weather, objectives, d
       <PracticeCenter
         key={session.id}
         s={s} ctx={ctx} session={session} weather={weather} busy={busy}
-        onStart={(progs: Record<string, string>) => act(() => beginPractice(s, ctx, session.id, progs), `${session.label} under way.`)}
-        onSkip={() => act(() => skipSession(ctx.wp, session.id), `${session.label} skipped. No car XP or setup running from it.`)}
+        blocked={lineupBlock(s, ctx, session.id)}
+        onLineupChanged={() => { bump((n) => n + 1); onChanged?.(); void syncGame(); }}
+        onStart={(progs: Record<string, string>) => act(() => beginPractice(s, ctx, session.id, progs), (r: any) => (r ? `${session.label} under way.` : `${session.label} can't start yet: check the lineup.`))}
+        onSkip={() => act(() => skipPractice(s, ctx, session.id), (ok: any) => (ok ? `${session.label} skipped. No car XP or setup running from it.` : `${session.label} can't be skipped: a rookie outing is due.`))}
         onComplete={() => act(() => finishPractice(s, ctx, session.id), (r: any) => {
           const ours = (r?.classification || []).filter((x: any) => x.isPlayer).map((x: any) => `${carCode(x.name)} P${x.pos}`).join(', ');
           return `${session.label} complete${ours ? `: ${ours}` : ''}. +${r?.carXp ?? 0} car XP${r?.setupRuns?.length ? `, ${r.setupRuns.length} setup run${r.setupRuns.length > 1 ? 's' : ''} logged` : ''}.`;

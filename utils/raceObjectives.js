@@ -4,6 +4,7 @@ import { getCircuitProfile } from "./devProjects.js";
 import { forecastRace } from "./raceForecast.js";
 import { getTrackWetProbability } from "./raceBalance.js";
 import { getActiveDrivers } from "./teamState.js";
+import { applyWeekendSubstitutes } from "../game/driverAvailability.js";
 import { hashString } from "../game/setup/carSetup.js";
 import { REGULATIONS } from "../game/weekend/regulations.js";
 
@@ -33,7 +34,9 @@ const HOT_COUNTRIES = ["bahrain", "saudi", "qatar", "uae", "abu dhabi", "singapo
 function raceTeams(appState) {
   const player = appState.team;
   const active = (getActiveDrivers(player) || player.drivers || []).slice(0, 2);
-  return [{ ...player, drivers: active, isPlayerTeam: true }, ...(appState.aiTeams || [])];
+  const teams = [{ ...player, drivers: active, isPlayerTeam: true }, ...(appState.aiTeams || [])];
+  // A driver missing the weekend is replaced in the forecast too
+  return appState.season?.round ? applyWeekendSubstitutes(appState, appState.season.round, teams) : teams;
 }
 
 /**

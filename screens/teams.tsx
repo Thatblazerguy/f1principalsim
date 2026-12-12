@@ -293,7 +293,7 @@ const PerformanceAnalytics = ({ allTeams, comparisonTeam, setComparisonTeam }: {
   };
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '1400px', margin: '0 auto' }}>
+    <div style={{ paddingBottom: '80px', width: '100%', maxWidth: '1400px', margin: '0 auto', minWidth: 0 }}>
       
       <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
         <p style={{ margin: 0, fontSize: '13px', color: HUB.textMuted }}>{completedRaces < 3 ? 'Pre-season car ratings and grid estimates.' : `Projected and actual pace across ${completedRaces} races.`}</p>
@@ -530,7 +530,7 @@ const TeamsScreen = ({ allTeams }: { allTeams: any[] }) => {
     : 'Pre-season. Pick a team to scout its car and lineup.';
 
   return (
-    <div style={{ paddingBottom: '80px', maxWidth: '1400px', margin: '0 auto' }}>
+    <div style={{ paddingBottom: '80px', width: '100%', maxWidth: '1400px', margin: '0 auto', minWidth: 0 }}>
       <div style={{ marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px', flexWrap: 'wrap' }}>
         <div>
           {pageTitle('Teams')}

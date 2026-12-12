@@ -10,6 +10,7 @@ import { calendar } from "./data/calendar.js";
 import { syncStandingsFromHistory } from "./utils/championshipModel.js";
 import { ensureSponsorship } from "./game/sponsorship/registry.js";
 import { ensureAllBranding, applyTeamBranding } from "./utils/teamBranding.js";
+import { ensureDriverNumbers } from "./game/driverNumbers.js";
 
 export const state = {
   team: null,
@@ -192,6 +193,8 @@ export function hydrateState(payload) {
 
     // Repair saves where a driver ended up on two teams.
     reconcileRosters(state.team, state.aiTeams);
+    // Race numbers: older saves are seeded from the numbers the grid already shows
+    ensureDriverNumbers(state);
 
     ensureFinanceState(state);
     ensureEngineeringState(state);

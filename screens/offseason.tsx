@@ -10,6 +10,8 @@ import { snapshotSeasonLivery } from "../utils/teamBranding.js";
 import { syncGame } from "../lib/supabaseApi.js";
 import { getRoundRaceDay } from "../utils/seasonTimeline.js";
 import { runSeasonEnd, applySeasonRollover, processEndOfSeasonFinancials } from "../game/seasonRollover.js";
+import { ensureDriverNumbers, applyChampionNumber, pendingChampionDecision } from "../game/driverNumbers.js";
+import { ChampionNumberOne } from "../components/numbers/ChampionNumberOne.tsx";
 import { ceremonyPending, seasonAwards } from "../game/awards/index.js";
 import { SeasonAwardsCeremony } from "../components/awards/AwardsUI.tsx";
 import { mountLayout, HUB, glassCard, statCell, btn, btnClass, sectionLabel, pageTitle, pageSubtitle, statLabel, statValue, pill } from '../components/HubLayout.tsx';
@@ -245,6 +247,12 @@ async function startNextSeason(root: HTMLElement, keepSponsors: boolean, rules: 
   }
   */
 
+  // Race numbers for the new season: reservations that ran out are freed,
+  // drivers who left the grid keep a claim on theirs, newcomers get one, and
+  // last season's champion runs #1 if they claimed it.
+  ensureDriverNumbers(s);
+  applyChampionNumber(s);
+
   // New season: AI teams fill any open sponsor slots from the shared pool.
   runAiSponsorMarket(s);
   rotateSponsorOffers(s);
@@ -282,7 +290,8 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
     const s = state as any;
     const awardSeason = s.season.year || 1;
     // The season awards ceremony plays once per completed season; the report can replay it
-    const [view, setView] = useState<'awards' | 'report' | 'headquarters' | 'setup'>(() => (ceremonyPending(s, awardSeason) ? 'awards' : 'report'));
+    // Awards ceremony → the champion's number 1 decision → season report
+    const [view, setView] = useState<'awards' | 'champion' | 'report' | 'headquarters' | 'setup'>(() => (ceremonyPending(s, awardSeason) ? 'awards' : pendingChampionDecision(s) ? 'champion' : 'report'));
     const [flashMessage, setFlashMessage] = useState(initialFlashMessage);
     const [keepSponsors, setKeepSponsors] = useState<boolean | null>(null);
     const [rosterTick, setRosterTick] = useState(0);
@@ -392,9 +401,13 @@ export function renderOffseason(root: HTMLElement, initialFlashMessage = "") {
     if (view === 'awards') {
       return (
         <div style={{ paddingBottom: '80px', maxWidth: '1200px', margin: '0 auto' }}>
-          <SeasonAwardsCeremony appState={s} season={awardSeason} onDone={() => { syncGame(); setView('report'); }} />
+          <SeasonAwardsCeremony appState={s} season={awardSeason} onDone={() => { syncGame(); setView(pendingChampionDecision(s) ? 'champion' : 'report'); }} />
         </div>
       );
+    }
+
+    if (view === 'champion') {
+      return <ChampionNumberOne appState={s} onDone={async () => { await syncGame(); setView('report'); }} />;
     }
 
     if (view === 'report') {

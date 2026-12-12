@@ -24,6 +24,7 @@ import { juniorPotentialReview } from "./driverRatings.js";
 import { generateAcademyProspect, REGIONS, getMaxAcademySize, getAcademyXPRequired, getFacilityUpgradeCost } from "./academy.js";
 import { Driver } from "./driver.js";
 import { overall, hash, prospects as poolProspects } from "./transferMarket.js";
+import { SCOUT_COUNTRIES, DEMONYM_CODES } from "./scoutCountries.js";
 
 /* ─── Constants ─────────────────────────────────────────────────────────── */
 
@@ -94,6 +95,23 @@ export const SCOUT_REGIONS = {
   asiaPacific: { label: "Asia-Pacific", regions: ["asia", "oceania"], dayCost: 0.012 },
   africaMiddleEast: { label: "Africa and the Middle East", region: "africa", dayCost: 0.012 },
 };
+/** A country-focused search costs a little more to run and is slower in thin junior scenes. */
+export const COUNTRY_COST_MULT = 1.25;
+export const COUNTRY_EXTRA_DAYS = { 1: 6, 2: 3, 3: 0 };
+const COUNTRY_TIER_UP = { 1: 0.08, 2: 0.15, 3: 0.25 };
+/** Where a discover assignment is headed: { label, dayCost, regions, country } */
+export function discoverTarget(area, countryCode) {
+  const a = SCOUT_REGIONS[area];
+  if (!a) return null;
+  const c = countryCode ? SCOUT_COUNTRIES[countryCode] : null;
+  if (c && c.area !== area) return null;
+  return c
+    ? { label: c.name, dayCost: r2(a.dayCost * COUNTRY_COST_MULT), regions: [c.pool], country: c }
+    : { label: a.label, dayCost: a.dayCost, regions: a.regions || [a.region], country: null };
+}
+/** Days a scout needs for a discover trip. */
+export const discoverDays = (scout, countryCode) => Math.round(30 - scout.ability * 0.14) + (countryCode ? COUNTRY_EXTRA_DAYS[SCOUT_COUNTRIES[countryCode]?.depth] ?? 0 : 0);
+
 export const ASSIGNMENTS = {
   discover: { label: "Discover talent", summary: "Find new drivers in a region" },
   monitor: { label: "Monitor a driver", summary: "Slowly builds knowledge, up to a solid read", dayCost: 0.004 },
@@ -193,6 +211,7 @@ function migrate(state, ac) {
 }
 
 const DEMONYM = {
+  ...DEMONYM_CODES,
   British: "GB", French: "FR", German: "DE", Italian: "IT", Spanish: "ES", Dutch: "NL", Finnish: "FI", Danish: "DK", Swedish: "SE", Austrian: "AT",
   Belgian: "BE", Polish: "PL", Czech: "CZ", Swiss: "CH", Brazilian: "BR", Argentine: "AR", Colombian: "CO", Chilean: "CL", Uruguayan: "UY",
   Venezuelan: "VE", American: "US", Canadian: "CA", Mexican: "MX", Japanese: "JP", Chinese: "CN", "South Korean": "KR", Indian: "IN", Thai: "TH",
@@ -236,11 +255,11 @@ function allNames(state) {
   return s;
 }
 
-function newProspect(state, regionKey, level, tier, ageRange) {
+function newProspect(state, regionKey, level, tier, ageRange, origin = null) {
   const taken = allNames(state);
   let d = null;
   for (let i = 0; i < 12; i++) {
-    d = generateAcademyProspect(regionKey, level, tier);
+    d = generateAcademyProspect(regionKey, level, tier, origin);
     if (!taken.has(d.name)) break;
   }
   if (ageRange) d.age = ageRange[0] + Math.floor(Math.random() * (ageRange[1] - ageRange[0] + 1));
@@ -251,11 +270,11 @@ function newProspect(state, regionKey, level, tier, ageRange) {
   return prepDriver(d, state);
 }
 
-function addMarketProspect(state, regionKey, { k = 0, level = state.academy?.level || 1, tier = null, ageRange = null } = {}) {
+function addMarketProspect(state, regionKey, { k = 0, level = state.academy?.level || 1, tier = null, ageRange = null, origin = null } = {}) {
   const ac = state.academy;
   const region = regionKey || pick(Object.keys(REGIONS));
   const t = tier || (Math.random() < 0.15 ? "elite" : Math.random() < 0.45 ? "advanced" : "basic");
-  const d = newProspect(state, region, level, t, ageRange);
+  const d = newProspect(state, region, level, t, ageRange, origin);
   ac.market.push(d);
   if (k) ac.knowledge[d.name] = { k, acc: 50 };
   return d;
@@ -731,11 +750,14 @@ export function assignScoutTask(state, scoutId, task) {
   if (s.assignment) return { ok: false, text: `${s.name} is busy. Recall them first.` };
   const day = dayOf(state);
   if (task.type === "discover") {
-    const area = SCOUT_REGIONS[task.area];
-    if (!area) return { ok: false, text: "Pick a region." };
-    const days = Math.round(30 - s.ability * 0.14);
-    s.assignment = { type: "discover", area: task.area, startDay: day, startYear: yearOf(state), days, progress: 0 };
-    return { ok: true, text: `${s.name} heads to ${area.label} for about ${days} days.` };
+    if (!SCOUT_REGIONS[task.area]) return { ok: false, text: "Pick a region." };
+    const country = task.country || null;
+    if (country && !SCOUT_COUNTRIES[country]) return { ok: false, text: "Pick a country." };
+    const dest = discoverTarget(task.area, country);
+    if (!dest) return { ok: false, text: `${SCOUT_COUNTRIES[country].name} is not in ${SCOUT_REGIONS[task.area].label}.` };
+    const days = discoverDays(s, country);
+    s.assignment = { type: "discover", area: task.area, country, startDay: day, startYear: yearOf(state), days, progress: 0 };
+    return { ok: true, text: `${s.name} heads to ${dest.label} for about ${days} days.` };
   }
   const target = [...ac.market, ...poolMarket(state)].find((d) => d.name === task.target);
   if (!target) return { ok: false, text: "Pick a driver to watch." };
@@ -768,6 +790,25 @@ function learn(state, name, gain, scout, cap = 100) {
   return before;
 }
 
+/** Finished scout assignments, newest first. The season simulator pauses on new entries. */
+function logScoutReport(state, entry) {
+  const ac = state.academy;
+  if (!Array.isArray(ac.scoutLog)) ac.scoutLog = [];
+  const day = dayOf(state), year = yearOf(state);
+  ac.scoutLog.unshift({ id: `${year}-${day}-${entry.scout}-${entry.kind}-${ac.scoutLog.length}`, day, year, ...entry });
+  if (ac.scoutLog.length > 30) ac.scoutLog.length = 30;
+}
+
+/** Day (this season) each running scout assignment is due to finish, for the calendar. */
+export function scoutDueDays(state) {
+  const day = dayOf(state);
+  return (state.academy?.scoutStaff || []).filter((s) => s.assignment?.days).map((s) => {
+    const a = s.assignment;
+    const label = a.type === "discover" ? discoverTarget(a.area, a.country)?.label : a.target;
+    return { scout: s.name, type: a.type, label, dueDay: day + Math.max(0, a.days - a.progress) };
+  });
+}
+
 function scoutDay(state) {
   const ac = state.academy;
   ac.scoutStaff.forEach((s) => {
@@ -775,24 +816,30 @@ function scoutDay(state) {
     const speed = 0.5 + s.ability / 100;
     const noise = 1 + (Math.random() - 0.5) * (1 - s.reliability / 100);
     if (a.type === "discover") {
-      const area = SCOUT_REGIONS[a.area];
-      const paid = spend(state, area.dayCost, "scouts", `Travel: ${area.label}`);
+      const dest = discoverTarget(a.area, a.country);
+      if (!dest) { s.assignment = null; return; }
+      const paid = spend(state, dest.dayCost, "scouts", `Travel: ${dest.label}`);
       if (!paid.ok) { s.assignment = null; pushNews(state, "scout", `${s.name} returned early: the academy could not cover travel costs.`); return; }
       a.progress++;
       if (a.progress >= a.days) {
-        const regions = area.regions || [area.region];
-        const n = 1 + (s.experience >= 70 ? 1 : 0) + (Math.random() < s.ability / 250 ? 1 : 0);
-        const tier = s.experience >= 80 ? "elite" : s.experience >= 55 ? "advanced" : "basic";
+        const c = dest.country;
+        let n = 1 + (s.experience >= 70 ? 1 : 0) + (Math.random() < s.ability / 250 ? 1 : 0);
+        if (c?.depth === 3 && Math.random() < 0.5) n++;
+        if (c?.depth === 1 && n > 1 && Math.random() < 0.4) n--;
+        const baseTier = s.experience >= 80 ? "elite" : s.experience >= 55 ? "advanced" : "basic";
         const found = [];
         for (let i = 0; i < n; i++) {
           const youth = Math.random() < 0.3 + facilityBenefit(ac.facilities.karting) * 0.4;
-          const d = addMarketProspect(state, pick(regions), { tier, ageRange: youth ? [15, 17] : [17, 20] });
+          const tier = c && baseTier !== "elite" && Math.random() < COUNTRY_TIER_UP[c.depth] ? (baseTier === "basic" ? "advanced" : "elite") : baseTier;
+          const origin = c ? { nationality: c.demonym, countryCode: c.code } : null;
+          const d = addMarketProspect(state, pick(dest.regions), { tier, ageRange: youth ? [15, 17] : [17, 20], origin });
           ac.knowledge[d.name] = { k: Math.round(22 + s.ability * 0.12), acc: Math.round((s.technical + s.potentialEye) / 2) };
           d.discoveredBy = s.name;
           found.push(d);
         }
         s.finds += found.length;
         s.assignment = null;
+        logScoutReport(state, { scout: s.name, kind: "discover", place: dest.label, names: found.map((d) => d.name) });
         found.forEach((d) => pushNews(state, "discovery", `${s.name} discovered ${d.name} (${d.age}, ${d.nationality}) racing in ${SERIES[d.series].label}.`, d.name));
       }
     } else if (a.type === "monitor") {
@@ -810,6 +857,7 @@ function scoutDay(state) {
         ac.reports = [{ name: a.target, scout: s.name, day: dayOf(state), year: yearOf(state), acc: ac.knowledge[a.target].acc }, ...ac.reports.filter((r) => r.name !== a.target)].slice(0, 40);
         s.assignment = null;
         pushNews(state, "report", `${s.name} filed a full scouting report on ${a.target}.`, a.target);
+        logScoutReport(state, { scout: s.name, kind: "evaluate", place: null, names: [a.target] });
         if (d) gainXP(state, 3);
       }
     }

@@ -171,9 +171,10 @@ function gaussianRandom(mean, stdDev) {
  * @param {string} regionKey — key from REGIONS
  * @param {number} academyLevel — 1-10, influences quality
  * @param {string} tier — 'basic' | 'advanced' | 'elite'
+ * @param {{ nationality?: string, countryCode?: string }} [origin] — pin the prospect to one country
  * @returns {Driver}
  */
-export function generateAcademyProspect(regionKey, academyLevel = 1, tier = "basic") {
+export function generateAcademyProspect(regionKey, academyLevel = 1, tier = "basic", origin = null) {
   const region = REGIONS[regionKey];
   if (!region) throw new Error(`Unknown region: ${regionKey}`);
 
@@ -184,7 +185,7 @@ export function generateAcademyProspect(regionKey, academyLevel = 1, tier = "bas
   const firstName = pick(region.firstNames);
   const lastName = pick(region.lastNames);
   const name = `${firstName} ${lastName}`;
-  const nationality = pick(region.nationalities);
+  const nationality = origin?.nationality || pick(region.nationalities);
   const age = randInt(16, 19);
   const personality = pick(PERSONALITIES);
   const preferredStyle = pick(DRIVING_STYLES);
@@ -249,6 +250,7 @@ export function generateAcademyProspect(regionKey, academyLevel = 1, tier = "bas
   driver.preferredStyle = preferredStyle;
   driver.personality = personality;
   driver.nationality = nationality;
+  if (origin?.countryCode) driver.countryCode = origin.countryCode;
   driver.regionKey = regionKey;
   driver.scoutRevealLevel = 0; // 0 = minimal, 1-5 = progressively more revealed
   driver.roleLabel = "Academy Prospect";
